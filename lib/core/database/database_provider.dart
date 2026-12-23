@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'store_bootstrap.dart';
+import 'store_backup_service.dart';
 import 'storeox_database.dart';
 
 final storeOxDatabaseProvider = Provider<StoreOxDatabase>((ref) {
@@ -8,6 +9,10 @@ final storeOxDatabaseProvider = Provider<StoreOxDatabase>((ref) {
   ref.onDispose(database.close);
   return database;
 });
+
+final storeBackupServiceProvider = Provider<StoreBackupService>(
+  (ref) => StoreBackupService(ref.watch(storeOxDatabaseProvider)),
+);
 
 final storeBootstrapProvider = FutureProvider<String>((ref) async {
   final database = ref.watch(storeOxDatabaseProvider);

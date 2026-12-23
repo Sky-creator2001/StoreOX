@@ -41,6 +41,7 @@ dependencies:
   path: ^1.9.1
   uuid: ^4.7.0
   intl: ^0.20.3
+  file_selector: ^1.1.0
   material_ui: ^1.14.0
   printing: ^6.0.0
   pdf: ^3.14.0
@@ -68,6 +69,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/brand/aventech-logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

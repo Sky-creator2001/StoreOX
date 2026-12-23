@@ -1,3 +1,4 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,27 +47,49 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
             icon: Icons.receipt_long_outlined,
           ),
           const SizedBox(height: 18),
-          SizedBox(
-            width: 420,
-            child: TextField(
-              controller: _search,
-              onChanged: (value) => setState(() => _term = value),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: 'Search invoice number',
-                border: const OutlineInputBorder(),
-                isDense: true,
-                suffixIcon: _term.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _search.clear();
-                          setState(() => _term = '');
-                        },
-                        icon: const Icon(Icons.close),
-                      ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 360,
+                child: TextField(
+                  controller: _search,
+                  onChanged: (value) => setState(() => _term = value),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: 'Search invoice number',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    suffixIcon: _term.isEmpty
+                        ? null
+                        : IconButton(
+                            onPressed: () {
+                              _search.clear();
+                              setState(() => _term = '');
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                  ),
+                ),
               ),
-            ),
+              OutlinedButton.icon(
+                onPressed: _exportBackup,
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Export backup'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _importBackup(storeId),
+                icon: const Icon(Icons.upload_outlined),
+                label: const Text('Import backup'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _confirmClearBills(storeId),
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: const Text('Clear bills'),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           Expanded(
@@ -128,16 +151,49 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                                 Text(_money.format(item.sale.totalPaise / 100)),
                               ),
                               DataCell(
-                                IconButton(
-                                  tooltip: 'Print bill',
-                                  icon: const Icon(Icons.print_outlined),
-                                  onPressed: item.sale.status == 'completed'
-                                      ? () => _print(
-                                          context,
-                                          storeId,
-                                          item.sale.id,
-                                        )
-                                      : null,
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Print bill',
+                                      icon: const Icon(Icons.print_outlined),
+                                      onPressed: item.sale.status == 'completed'
+                                          ? () => _print(
+                                              context,
+                                              storeId,
+                                              item.sale.id,
+                                            )
+                                          : null,
+                                    ),
+                                    PopupMenuButton<String>(
+                                      tooltip: 'Bill actions',
+                                      onSelected: (action) {
+                                        if (action == 'export_delete') {
+                                          _exportAndDeleteBill(
+                                            storeId,
+                                            item.sale.id,
+                                            item.sale.invoiceNumber,
+                                          );
+                                        } else if (action == 'delete') {
+                                          _confirmDeleteBill(
+                                            storeId,
+                                            item.sale.id,
+                                            item.sale.invoiceNumber,
+                                          );
+                                        }
+                                      },
+                                      itemBuilder: (context) => const [
+                                        PopupMenuItem(
+                                          value: 'export_delete',
+                                          child: Text('Export bill and delete'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text('Delete bill'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -152,6 +208,203 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _exportBackup() async {
+    final location = await getSaveLocation(
+      suggestedName:
+          'storeox-backup-${DateTime.now().toIso8601String().substring(0, 10)}.json',
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'StoreOX backup', extensions: ['json']),
+      ],
+    );
+    if (location == null || !mounted) return;
+    try {
+      await ref.read(storeBackupServiceProvider).exportTo(location.path);
+      _message('Backup exported successfully.');
+    } catch (error) {
+      _message('Could not export backup: $error');
+    }
+  }
+
+  Future<void> _importBackup(String storeId) async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'StoreOX backup', extensions: ['json']),
+      ],
+    );
+    if (file == null || !mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Replace local store data?'),
+        content: const Text(
+          'Importing this backup replaces all StoreOX data currently stored on this device. Export a backup of the current data first if you may need it later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Replace data'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final count = await ref
+          .read(storeBackupServiceProvider)
+          .importFrom(file.path);
+      ref.invalidate(storeOxDatabaseProvider);
+      ref.invalidate(storeBootstrapProvider);
+      if (mounted) _message('Backup imported. Restored $count bills.');
+    } catch (error) {
+      if (mounted) _message('Could not import backup: $error');
+    }
+  }
+
+  Future<void> _confirmClearBills(String storeId) async {
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear all bills?'),
+        content: const Text(
+          'This permanently removes all bills and their line items and payment records for this store. Export a backup first if you may need these records later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'cancel'),
+            child: const Text('Cancel'),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(context, 'export'),
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('Export backup and clear'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, 'clear'),
+            icon: const Icon(Icons.delete_sweep_outlined),
+            label: const Text('Clear all'),
+          ),
+        ],
+      ),
+    );
+    if (action == 'export') {
+      final location = await getSaveLocation(
+        suggestedName:
+            'storeox-backup-${DateTime.now().toIso8601String().substring(0, 10)}.json',
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'StoreOX backup', extensions: ['json']),
+        ],
+      );
+      if (location == null || !mounted) return;
+      try {
+        await ref.read(storeBackupServiceProvider).exportTo(location.path);
+      } catch (error) {
+        _message('Could not export backup; no bills were deleted: $error');
+        return;
+      }
+    } else if (action != 'clear') {
+      return;
+    }
+    try {
+      final count = await ref.read(salesRepositoryProvider).clearBills(storeId);
+      ref.invalidate(salesListProvider((storeId: storeId, search: _term)));
+      if (mounted) {
+        _message('Removed $count bills and reclaimed database space.');
+      }
+    } catch (error) {
+      if (mounted) _message('Could not clear bills: $error');
+    }
+  }
+
+  Future<void> _confirmDeleteBill(
+    String storeId,
+    String saleId,
+    String invoiceNumber,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this bill?'),
+        content: Text(
+          'Bill $invoiceNumber and its items and payment records will be permanently deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete bill'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(salesRepositoryProvider).deleteBill(storeId, saleId);
+      ref.invalidate(salesListProvider((storeId: storeId, search: _term)));
+      if (mounted) _message('Bill $invoiceNumber deleted.');
+    } catch (error) {
+      if (mounted) _message('Could not delete bill: $error');
+    }
+  }
+
+  Future<void> _exportAndDeleteBill(
+    String storeId,
+    String saleId,
+    String invoiceNumber,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Export and delete bill?'),
+        content: Text(
+          'Bill $invoiceNumber will be saved as a JSON file. The local bill and its items and payments will be deleted only after export succeeds.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('Export and delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final location = await getSaveLocation(
+      suggestedName: 'StoreOX-$invoiceNumber.json',
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'StoreOX bill export', extensions: ['json']),
+      ],
+    );
+    if (location == null || !mounted) return;
+    try {
+      await ref
+          .read(storeBackupServiceProvider)
+          .exportSaleTo(saleId, location.path);
+      await ref.read(salesRepositoryProvider).deleteBill(storeId, saleId);
+      ref.invalidate(salesListProvider((storeId: storeId, search: _term)));
+      if (mounted) _message('Bill exported and removed from this device.');
+    } catch (error) {
+      if (mounted) _message('Export or delete failed: $error');
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _print(

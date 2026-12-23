@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -19,6 +20,15 @@ class ReceiptPrintService {
     required int paperWidthMm,
     required int copies,
   }) async {
+    final aventechLogoData = await rootBundle.load(
+      'assets/brand/aventech-logo.png',
+    );
+    final aventechLogo = pw.MemoryImage(
+      aventechLogoData.buffer.asUint8List(
+        aventechLogoData.offsetInBytes,
+        aventechLogoData.lengthInBytes,
+      ),
+    );
     final pageFormat = _pageFormat(paperWidthMm, 110);
     final document = pw.Document();
     for (var copy = 0; copy < copies.clamp(1, 3); copy++) {
@@ -34,6 +44,12 @@ class ReceiptPrintService {
                   fontSize: 18,
                   fontWeight: pw.FontWeight.bold,
                 ),
+              ),
+              pw.SizedBox(height: 5),
+              pw.Image(aventechLogo, width: 20, height: 20),
+              pw.Text(
+                'Powered by Aventech',
+                style: const pw.TextStyle(fontSize: 8),
               ),
               pw.SizedBox(height: 8),
               pw.Text(
@@ -209,9 +225,11 @@ class ReceiptPrintService {
       children: [
         if (shopIcon != null)
           pw.Center(
-            child: pw.Container(
-              constraints: const pw.BoxConstraints(maxWidth: 48, maxHeight: 48),
-              child: pw.Image(shopIcon, fit: pw.BoxFit.contain),
+            child: pw.Image(
+              shopIcon,
+              width: 48,
+              height: 48,
+              fit: pw.BoxFit.contain,
             ),
           ),
         pw.Text(

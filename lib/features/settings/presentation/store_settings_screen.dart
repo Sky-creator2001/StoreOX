@@ -1,5 +1,10 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
 import '../../../core/database/database_provider.dart';
@@ -199,22 +204,54 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  TextField(
-                    controller: _iconPath,
-                    decoration: InputDecoration(
-                      labelText: 'Shop icon image path (optional)',
-                      hintText: '/path/to/shop-logo.png',
-                      helperText: 'Use a PNG or JPEG file. Clear the path to remove the icon.',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: _iconPath.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Remove shop icon',
-                              onPressed: () => setState(_iconPath.clear),
-                              icon: const Icon(Icons.clear),
-                            ),
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Shop icon',
+                      helperText: 'Choose a PNG or JPEG image to print at the top of each bill.',
+                      border: OutlineInputBorder(),
                     ),
-                    onChanged: (_) => setState(() {}),
+                    child: Row(
+                      children: [
+                        if (_iconPath.text.isNotEmpty) ...[
+                          Image.file(
+                            File(_iconPath.text),
+                            width: 52,
+                            height: 52,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.broken_image_outlined,
+                              size: 40,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: Text(
+                            _iconPath.text.isEmpty
+                                ? 'No shop icon selected'
+                                : p.basename(_iconPath.text),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _chooseShopIcon,
+                          icon: const Icon(Icons.image_outlined),
+                          label: Text(
+                            _iconPath.text.isEmpty
+                                ? 'Choose image'
+                                : 'Change image',
+                          ),
+                        ),
+                        if (_iconPath.text.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Remove shop icon',
+                            onPressed: () => setState(_iconPath.clear),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
@@ -466,6 +503,31 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       if (mounted) _showMessage('Could not print test receipt: $error');
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _chooseShopIcon() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Shop icon image',
+          extensions: ['png', 'jpg', 'jpeg'],
+        ),
+      ],
+    );
+    if (file == null || !mounted) return;
+    try {
+      final extension = p.extension(file.path).toLowerCase();
+      final support = await getApplicationSupportDirectory();
+      final iconDirectory = Directory(p.join(support.path, 'StoreOX'));
+      await iconDirectory.create(recursive: true);
+      final destination = File(
+        p.join(iconDirectory.path, 'receipt-icon$extension'),
+      );
+      await File(file.path).copy(destination.path);
+      if (mounted) setState(() => _iconPath.text = destination.path);
+    } catch (error) {
+      if (mounted) _showMessage('Could not add shop icon: $error');
     }
   }
 

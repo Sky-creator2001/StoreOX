@@ -104,7 +104,7 @@ class StoreAnalyticsRepository {
 
     final period = await _database
         .customSelect(
-          "SELECT COALESCE(SUM(total_paise), 0) AS amount, COUNT(*) AS bills FROM sales WHERE store_id = ? AND status = 'completed' AND finalized_at >= ? AND finalized_at < ?",
+          "SELECT COALESCE(SUM(total_paise), 0) AS amount, COUNT(*) AS bills FROM sales WHERE store_id = ? AND status = 'completed' AND COALESCE(finalized_at, created_at) >= ? AND COALESCE(finalized_at, created_at) < ?",
           variables: [
             Variable<String>(storeId),
             Variable<int>(periodStartUtc),
@@ -115,7 +115,7 @@ class StoreAnalyticsRepository {
         .getSingle();
     final today = await _database
         .customSelect(
-          "SELECT COALESCE(SUM(total_paise), 0) AS amount, COUNT(*) AS bills FROM sales WHERE store_id = ? AND status = 'completed' AND finalized_at >= ? AND finalized_at < ?",
+          "SELECT COALESCE(SUM(total_paise), 0) AS amount, COUNT(*) AS bills FROM sales WHERE store_id = ? AND status = 'completed' AND COALESCE(finalized_at, created_at) >= ? AND COALESCE(finalized_at, created_at) < ?",
           variables: [
             Variable<String>(storeId),
             Variable<int>(todayStartUtc),
@@ -126,7 +126,7 @@ class StoreAnalyticsRepository {
         .getSingle();
     final payment = await _database
         .customSelect(
-          "SELECT COALESCE(SUM(CASE WHEN p.method = 'cash' THEN p.amount_paise ELSE 0 END), 0) AS cash, COALESCE(SUM(CASE WHEN p.method = 'upi' THEN p.amount_paise ELSE 0 END), 0) AS upi FROM sale_payments p JOIN sales s ON s.id = p.sale_id AND s.store_id = p.store_id WHERE s.store_id = ? AND s.status = 'completed' AND s.finalized_at >= ? AND s.finalized_at < ?",
+          "SELECT COALESCE(SUM(CASE WHEN p.method = 'cash' THEN p.amount_paise ELSE 0 END), 0) AS cash, COALESCE(SUM(CASE WHEN p.method = 'upi' THEN p.amount_paise ELSE 0 END), 0) AS upi FROM sale_payments p JOIN sales s ON s.id = p.sale_id AND s.store_id = p.store_id WHERE s.store_id = ? AND s.status = 'completed' AND COALESCE(s.finalized_at, s.created_at) >= ? AND COALESCE(s.finalized_at, s.created_at) < ?",
           variables: [
             Variable<String>(storeId),
             Variable<int>(periodStartUtc),
@@ -144,7 +144,7 @@ class StoreAnalyticsRepository {
         .getSingle();
     final trendRows = await _database
         .customSelect(
-          "SELECT strftime('%Y-%m-%d', finalized_at / 1000, 'unixepoch', 'localtime') AS day_key, SUM(total_paise) AS amount FROM sales WHERE store_id = ? AND status = 'completed' AND finalized_at >= ? AND finalized_at < ? GROUP BY day_key ORDER BY day_key",
+          "SELECT strftime('%Y-%m-%d', COALESCE(finalized_at, created_at) / 1000, 'unixepoch', 'localtime') AS day_key, SUM(total_paise) AS amount FROM sales WHERE store_id = ? AND status = 'completed' AND COALESCE(finalized_at, created_at) >= ? AND COALESCE(finalized_at, created_at) < ? GROUP BY day_key ORDER BY day_key",
           variables: [
             Variable<String>(storeId),
             Variable<int>(periodStartUtc),
@@ -155,7 +155,7 @@ class StoreAnalyticsRepository {
         .get();
     final topRows = await _database
         .customSelect(
-          'SELECT si.product_name_snapshot AS name, si.unit_code_snapshot AS unit, SUM(si.quantity_base_units) AS quantity, SUM(si.line_total_paise) AS revenue FROM sale_items si JOIN sales s ON s.id = si.sale_id AND s.store_id = si.store_id WHERE s.store_id = ? AND s.status = \'completed\' AND s.finalized_at >= ? AND s.finalized_at < ? GROUP BY si.product_name_snapshot, si.unit_code_snapshot ORDER BY revenue DESC LIMIT 6',
+          'SELECT si.product_name_snapshot AS name, si.unit_code_snapshot AS unit, SUM(si.quantity_base_units) AS quantity, SUM(si.line_total_paise) AS revenue FROM sale_items si JOIN sales s ON s.id = si.sale_id AND s.store_id = si.store_id WHERE s.store_id = ? AND s.status = \'completed\' AND COALESCE(s.finalized_at, s.created_at) >= ? AND COALESCE(s.finalized_at, s.created_at) < ? GROUP BY si.product_name_snapshot, si.unit_code_snapshot ORDER BY revenue DESC LIMIT 6',
           variables: [
             Variable<String>(storeId),
             Variable<int>(periodStartUtc),

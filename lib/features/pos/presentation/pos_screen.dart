@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/printing/receipt_printer_provider.dart';
 import '../../../app/widgets/app_screen_header.dart';
+import '../../analytics/data/store_analytics_providers.dart';
 import '../../products/data/product_providers.dart';
 import '../../products/data/product_repository.dart';
 import '../../settings/data/store_profile_providers.dart';
@@ -600,6 +601,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             cashTenderedPaise: tender.cashTenderedPaise,
             upiReference: tender.upiReference,
           );
+      for (final days in [7, 30, 365]) {
+        ref.invalidate(storeAnalyticsProvider((storeId: storeId, days: days)));
+      }
       var printed = false;
       var printMessage = 'Sale saved without printing.';
       if (tender.printBill && printer != null) {

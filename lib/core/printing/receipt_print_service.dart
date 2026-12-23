@@ -29,7 +29,7 @@ class ReceiptPrintService {
         aventechLogoData.lengthInBytes,
       ),
     );
-    final pageFormat = _pageFormat(paperWidthMm, 110);
+    final pageFormat = _pageFormat(paperWidthMm, 155);
     final document = pw.Document();
     for (var copy = 0; copy < copies.clamp(1, 3); copy++) {
       document.addPage(
@@ -38,7 +38,12 @@ class ReceiptPrintService {
           build: (_) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Image(aventechLogo, width: 30, height: 30),
+              pw.Image(
+                aventechLogo,
+                width: 42 * PdfPageFormat.mm,
+                height: 42 * PdfPageFormat.mm,
+                fit: pw.BoxFit.contain,
+              ),
               pw.SizedBox(height: 4),
               pw.Text(
                 'StoreOX',
@@ -162,8 +167,8 @@ class ReceiptPrintService {
         )
         .toList(growable: false);
     final estimatedHeightMm =
-        118 +
-        (shopIcon == null ? 0 : 25) +
+        148 +
+        (shopIcon == null ? 0 : 30) +
         lines.length * 16 +
         (footer.length / 24).ceil() * 5;
     final pageFormat = _pageFormat(paperWidthMm, estimatedHeightMm.toDouble());
@@ -238,13 +243,20 @@ class ReceiptPrintService {
           ? pw.CrossAxisAlignment.end
           : pw.CrossAxisAlignment.stretch,
       children: [
-        pw.Center(child: pw.Image(aventechLogo, width: 30, height: 30)),
+        pw.Center(
+          child: pw.Image(
+            aventechLogo,
+            width: 38 * PdfPageFormat.mm,
+            height: 38 * PdfPageFormat.mm,
+            fit: pw.BoxFit.contain,
+          ),
+        ),
         if (shopIcon != null)
           pw.Center(
             child: pw.Image(
               shopIcon,
-              width: 72,
-              height: 72,
+              width: 30 * PdfPageFormat.mm,
+              height: 30 * PdfPageFormat.mm,
               fit: pw.BoxFit.contain,
             ),
           ),

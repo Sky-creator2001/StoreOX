@@ -103,32 +103,6 @@ class SalesRepository {
     });
     await _database.customStatement('VACUUM');
   }
-
-  Future<int> clearBills(String storeId) async {
-    final saleIds =
-        await (_database.selectOnly(_database.sales)
-              ..addColumns([_database.sales.id])
-              ..where(_database.sales.storeId.equals(storeId)))
-            .map((row) => row.read(_database.sales.id)!)
-            .get();
-    if (saleIds.isEmpty) return 0;
-    await _database.transaction(() async {
-      await (_database.delete(_database.saleItems)..where(
-            (row) => row.storeId.equals(storeId) & row.saleId.isIn(saleIds),
-          ))
-          .go();
-      await (_database.delete(_database.salePayments)..where(
-            (row) => row.storeId.equals(storeId) & row.saleId.isIn(saleIds),
-          ))
-          .go();
-      await (_database.delete(
-            _database.sales,
-          )..where((row) => row.storeId.equals(storeId) & row.id.isIn(saleIds)))
-          .go();
-    });
-    await _database.customStatement('VACUUM');
-    return saleIds.length;
-  }
 }
 
 final salesRepositoryProvider = Provider<SalesRepository>(

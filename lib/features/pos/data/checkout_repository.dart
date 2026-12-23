@@ -128,7 +128,9 @@ class CheckoutRepository {
         final calculation = _taxCalculator.calculateLine(
           sellingPricePaise: product.product.sellingPricePaise,
           quantityBaseUnits: quantity,
-          quantityScale: product.product.quantityScale,
+          quantityScale:
+              product.product.packQuantityBaseUnits ??
+              product.product.quantityScale,
           gstRateBps: product.product.gstRateBps,
           gstEnabled: store.gstMode == 'gst',
           priceIncludesGst: includesGst,
@@ -189,6 +191,9 @@ class CheckoutRepository {
                 productNameSnapshot: product.product.name,
                 skuSnapshot: Value(product.product.sku),
                 unitCodeSnapshot: product.product.unitCode,
+                packQuantityBaseUnitsSnapshot: Value(
+                  product.packQuantityBaseUnits,
+                ),
                 quantityBaseUnits: quantity,
                 unitPricePaise: product.product.sellingPricePaise,
                 gstRateBps: Value(

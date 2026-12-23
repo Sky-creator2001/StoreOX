@@ -95,6 +95,7 @@ class Products extends Table {
   TextColumn get sku => text().nullable()();
   TextColumn get unitCode => text().withDefault(const Constant('piece'))();
   IntColumn get quantityScale => integer().withDefault(const Constant(1))();
+  IntColumn get packQuantityBaseUnits => integer().nullable()();
   IntColumn get sellingPricePaise => integer()();
   IntColumn get costPricePaise => integer().nullable()();
   IntColumn get gstRateBps => integer().nullable()();
@@ -185,6 +186,7 @@ class SaleItems extends Table {
   TextColumn get productNameSnapshot => text()();
   TextColumn get skuSnapshot => text().nullable()();
   TextColumn get unitCodeSnapshot => text()();
+  IntColumn get packQuantityBaseUnitsSnapshot => integer().nullable()();
   IntColumn get quantityBaseUnits => integer()();
   IntColumn get unitPricePaise => integer()();
   IntColumn get overridePricePaise => integer().nullable()();

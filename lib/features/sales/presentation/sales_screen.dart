@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../../../app/widgets/app_screen_header.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/printing/receipt_printer_provider.dart';
+import '../../analytics/data/store_analytics_providers.dart';
 import '../../settings/data/store_profile_providers.dart';
 import '../data/sales_repository.dart';
 
@@ -85,9 +86,14 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                 label: const Text('Import backup'),
               ),
               OutlinedButton.icon(
-                onPressed: () => _confirmClearBills(storeId),
-                icon: const Icon(Icons.delete_sweep_outlined),
-                label: const Text('Clear bills'),
+                onPressed: () => _archiveBills(storeId),
+                icon: const Icon(Icons.archive_outlined),
+                label: const Text('Archive bills'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _importArchivedBills(storeId),
+                icon: const Icon(Icons.unarchive_outlined),
+                label: const Text('Import archived bills'),
               ),
             ],
           ),
@@ -266,58 +272,92 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     }
   }
 
-  Future<void> _confirmClearBills(String storeId) async {
-    final action = await showDialog<String>(
+  Future<void> _archiveBills(String storeId) async {
+    final now = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: DateTimeRange(
+        start: DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).subtract(const Duration(days: 29)),
+        end: DateTime(now.year, now.month, now.day),
+      ),
+      helpText: 'Choose bills to archive',
+      saveText: 'Continue',
+    );
+    if (range == null || !mounted) return;
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear all bills?'),
-        content: const Text(
-          'This permanently removes all bills and their line items and payment records for this store. Export a backup first if you may need these records later.',
+        title: const Text('Archive selected bills?'),
+        content: Text(
+          'Bills from ${DateFormat.yMMMd().format(range.start)} through ${DateFormat.yMMMd().format(range.end)} will be saved as a bill archive. They will be removed from this device only after the archive file is written and verified.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, 'cancel'),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
-          TextButton.icon(
-            onPressed: () => Navigator.pop(context, 'export'),
-            icon: const Icon(Icons.download_outlined),
-            label: const Text('Export backup and clear'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(context, 'clear'),
-            icon: const Icon(Icons.delete_sweep_outlined),
-            label: const Text('Clear all'),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Choose folder'),
           ),
         ],
       ),
     );
-    if (action == 'export') {
-      final location = await getSaveLocation(
-        suggestedName:
-            'storeox-backup-${DateTime.now().toIso8601String().substring(0, 10)}.json',
-        acceptedTypeGroups: const [
-          XTypeGroup(label: 'StoreOX backup', extensions: ['json']),
-        ],
-      );
-      if (location == null || !mounted) return;
-      try {
-        await ref.read(storeBackupServiceProvider).exportTo(location.path);
-      } catch (error) {
-        _message('Could not export backup; no bills were deleted: $error');
-        return;
-      }
-    } else if (action != 'clear') {
-      return;
-    }
+    if (confirmed != true || !mounted) return;
+    final directory = await getDirectoryPath(
+      confirmButtonText: 'Save archive here',
+    );
+    if (directory == null || !mounted) return;
     try {
-      final count = await ref.read(salesRepositoryProvider).clearBills(storeId);
-      ref.invalidate(salesListProvider((storeId: storeId, search: _term)));
-      if (mounted) {
-        _message('Removed $count bills and reclaimed database space.');
+      final result = await ref
+          .read(salesArchiveServiceProvider)
+          .archiveRange(
+            storeId: storeId,
+            startDate: range.start,
+            endDate: range.end,
+            directoryPath: directory,
+          );
+      if (result.billCount == 0) {
+        _message('No completed bills were found in that date range.');
+      } else {
+        _refreshSalesData(storeId);
+        _message('Archived ${result.billCount} bills to ${result.filePath}');
       }
     } catch (error) {
-      if (mounted) _message('Could not clear bills: $error');
+      if (mounted) _message('Could not archive bills: $error');
+    }
+  }
+
+  Future<void> _importArchivedBills(String storeId) async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'StoreOX bill archive', extensions: ['json']),
+      ],
+    );
+    if (file == null || !mounted) return;
+    try {
+      final result = await ref
+          .read(salesArchiveServiceProvider)
+          .importArchive(storeId: storeId, filePath: file.path);
+      _refreshSalesData(storeId);
+      _message(
+        'Imported ${result.importedCount} bills; skipped ${result.skippedDuplicateCount} duplicate invoice numbers.',
+      );
+    } catch (error) {
+      if (mounted) _message('Could not import bill archive: $error');
+    }
+  }
+
+  void _refreshSalesData(String storeId) {
+    ref.invalidate(salesListProvider((storeId: storeId, search: _term)));
+    for (final days in [7, 30, 365]) {
+      ref.invalidate(storeAnalyticsProvider((storeId: storeId, days: days)));
     }
   }
 

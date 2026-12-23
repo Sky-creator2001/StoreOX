@@ -35,11 +35,20 @@ class StoreOxDatabase extends _$StoreOxDatabase {
   StoreOxDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (migrator) async => migrator.createAll(),
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await migrator.addColumn(products, products.packQuantityBaseUnits);
+        await migrator.addColumn(
+          saleItems,
+          saleItems.packQuantityBaseUnitsSnapshot,
+        );
+      }
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA journal_mode = WAL');

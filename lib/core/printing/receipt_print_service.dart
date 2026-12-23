@@ -157,15 +157,19 @@ class ReceiptPrintService {
     }
     final date = DateTime.fromMillisecondsSinceEpoch(sale.createdAt).toLocal();
     final lines = items
-        .map(
-          (item) => _ReceiptLine(
+        .map((item) {
+          final unitScale = _unitScale(item.unitCodeSnapshot);
+          final packSize = item.packQuantityBaseUnitsSnapshot ?? unitScale;
+          final quantityLabel = packSize == unitScale
+              ? '${_quantity(item.quantityBaseUnits, item.unitCodeSnapshot)} ${item.unitCodeSnapshot}'
+              : '${item.quantityBaseUnits ~/ packSize} × ${_quantity(packSize, item.unitCodeSnapshot)} ${item.unitCodeSnapshot} pack';
+          return _ReceiptLine(
             name: item.productNameSnapshot,
-            quantity: _quantity(item.quantityBaseUnits, item.unitCodeSnapshot),
-            unit: item.unitCodeSnapshot,
+            quantityLabel: quantityLabel,
             unitPricePaise: item.unitPricePaise,
             totalPaise: item.lineTotalPaise,
-          ),
-        )
+          );
+        })
         .toList(growable: false);
     final estimatedHeightMm =
         148 +
@@ -288,7 +292,7 @@ class ReceiptPrintService {
             children: [
               pw.Expanded(
                 child: pw.Text(
-                  '${line.quantity} ${line.unit} × ${_money(line.unitPricePaise)}',
+                  '${line.quantityLabel} × ${_money(line.unitPricePaise)}',
                   style: const pw.TextStyle(fontSize: 9),
                 ),
               ),
@@ -417,12 +421,14 @@ class ReceiptPrintService {
   }
 
   String _quantity(int baseUnits, String unit) {
-    final scale = unit == 'kg' || unit == 'litre' ? 1000 : 1;
+    final scale = _unitScale(unit);
     final value = baseUnits / scale;
     return value
         .toStringAsFixed(scale == 1 ? 0 : 3)
         .replaceFirst(RegExp(r'\.?0+$'), '');
   }
+
+  int _unitScale(String unit) => unit == 'kg' || unit == 'litre' ? 1000 : 1;
 
   String _formatDate(DateTime date) {
     final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
@@ -454,14 +460,12 @@ class ReceiptPrintService {
 class _ReceiptLine {
   const _ReceiptLine({
     required this.name,
-    required this.quantity,
-    required this.unit,
+    required this.quantityLabel,
     required this.unitPricePaise,
     required this.totalPaise,
   });
   final String name;
-  final String quantity;
-  final String unit;
+  final String quantityLabel;
   final int unitPricePaise;
   final int totalPaise;
 }

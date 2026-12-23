@@ -62,7 +62,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final calculation = _calculator.calculateLine(
         sellingPricePaise: product.sellingPricePaise,
         quantityBaseUnits: _quantities[entry.key] ?? 0,
-        quantityScale: product.quantityScale,
+        quantityScale: product.packQuantityBaseUnits ?? product.quantityScale,
         gstRateBps: product.gstRateBps,
         gstEnabled: gstEnabled,
         priceIncludesGst: pricesIncludeGst,
@@ -174,7 +174,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                         final item = items[index];
                                         return ListTile(
                                           contentPadding: EdgeInsets.zero,
-                                          title: Text(item.product.name),
+                                          title: Text(item.displayName),
                                           subtitle: Text(
                                             [
                                               if (item.barcode != null)
@@ -337,8 +337,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                       );
                                       final item = _cartProducts[id]!;
                                       final quantity = _quantities[id]!;
-                                      final units =
-                                          quantity / item.product.quantityScale;
+                                      final packs =
+                                          quantity / item.packQuantityBaseUnits;
                                       final lineTotal =
                                           calculations[id]?.totalPaise ?? 0;
                                       return Padding(
@@ -353,13 +353,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                     CrossAxisAlignment.start,
                                                 children: [
                                                   Text(
-                                                    item.product.name,
+                                                    item.displayName,
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                   ),
                                                   Text(
-                                                    '${_money.format(item.product.sellingPricePaise / 100)} × ${_formatQuantity(units)} ${item.product.unitCode}',
+                                                    '${_money.format(item.product.sellingPricePaise / 100)} × ${_formatQuantity(packs)} pack${packs == 1 ? '' : 's'}',
                                                     style: Theme.of(context)
                                                         .textTheme
                                                         .bodySmall,
@@ -377,7 +377,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                               ),
                                             ),
                                             Text(
-                                              _formatQuantity(units),
+                                              _formatQuantity(packs),
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.w600,
                                               ),
@@ -493,14 +493,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     setState(() {
       final id = item.product.id;
       _cartProducts[id] = item;
-      _quantities[id] = (_quantities[id] ?? 0) + item.product.quantityScale;
+      _quantities[id] = (_quantities[id] ?? 0) + item.packQuantityBaseUnits;
     });
   }
 
   void _decrease(String id) {
     setState(() {
       final next =
-          (_quantities[id] ?? 0) - _cartProducts[id]!.product.quantityScale;
+          (_quantities[id] ?? 0) - _cartProducts[id]!.packQuantityBaseUnits;
       if (next <= 0) {
         _quantities.remove(id);
         _cartProducts.remove(id);
@@ -534,7 +534,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       if (!mounted) return;
       if (match != null) {
         _add(match);
-        setState(() => _scanStatus = 'Added ${match.product.name}');
+        setState(() => _scanStatus = 'Added ${match.displayName}');
       } else if (request == _scanRequest && _searchController.text.isEmpty) {
         _searchController.text = value;
         setState(() {

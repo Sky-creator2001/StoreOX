@@ -177,6 +177,7 @@ class _ProductTable extends StatelessWidget {
             DataColumn(label: Text('PRODUCT')),
             DataColumn(label: Text('BARCODE / SKU')),
             DataColumn(label: Text('UNIT')),
+            DataColumn(label: Text('PACK SIZE')),
             DataColumn(label: Text('IN STOCK'), numeric: true),
             DataColumn(label: Text('SELLING PRICE'), numeric: true),
             DataColumn(label: Text('GST'), numeric: true),
@@ -197,7 +198,7 @@ class _ProductTable extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  item.product.name,
+                                  item.displayName,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -209,6 +210,7 @@ class _ProductTable extends StatelessWidget {
                   ),
                   DataCell(Text(item.barcode ?? item.product.sku ?? '—')),
                   DataCell(Text(item.product.unitCode)),
+                  DataCell(Text(item.packSizeLabel)),
                   DataCell(
                     Text(
                       _formatQuantity(
@@ -388,6 +390,7 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
   late final TextEditingController _cost;
   late final TextEditingController _gst;
   late final TextEditingController _stock;
+  late final TextEditingController _packQuantity;
   String _unit = 'piece';
   String? _formError;
 
@@ -421,6 +424,14 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     );
     _stock = TextEditingController();
     _unit = product?.unitCode ?? 'piece';
+    final quantityScale = product?.quantityScale ?? 1;
+    final packQuantity = product?.packQuantityBaseUnits ?? quantityScale;
+    final packAmount = packQuantity / quantityScale;
+    _packQuantity = TextEditingController(
+      text: packAmount
+          .toStringAsFixed(packAmount.truncateToDouble() == packAmount ? 0 : 3)
+          .replaceFirst(RegExp(r'\.?0+$'), ''),
+    );
   }
 
   @override
@@ -432,6 +443,7 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     _cost.dispose();
     _gst.dispose();
     _stock.dispose();
+    _packQuantity.dispose();
     super.dispose();
   }
 
@@ -548,12 +560,13 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                   _EditorSection(
                     icon: Icons.sell_outlined,
                     title: 'Price and tax',
-                    helper: 'Enter the price for one selected selling unit.',
+                    helper:
+                        'Set a pack quantity and enter the price for one pack.',
                     child: Column(
                       children: [
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            final vertical = constraints.maxWidth < 480;
+                            final vertical = constraints.maxWidth < 560;
                             final unit = DropdownButtonFormField<String>(
                               initialValue: _units.containsKey(_unit)
                                   ? _unit
@@ -581,10 +594,22 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                                   ),
                               prefixText: '₹ ',
                             );
+                            final packSize = _field(
+                              _packQuantity,
+                              'Pack quantity',
+                              required: true,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              suffixText: _unit,
+                            );
                             return vertical
                                 ? Column(
                                     children: [
                                       unit,
+                                      const SizedBox(height: 12),
+                                      packSize,
                                       const SizedBox(height: 12),
                                       price,
                                     ],
@@ -592,6 +617,8 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                                 : Row(
                                     children: [
                                       Expanded(child: unit),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: packSize),
                                       const SizedBox(width: 12),
                                       Expanded(child: price),
                                     ],
@@ -748,6 +775,10 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
         throw const FormatException('GST rate must be between 0% and 100%.');
       }
       final scale = _units[_unit]!;
+      final packQuantityBaseUnits = _parseQuantity(_packQuantity.text, scale);
+      if (packQuantityBaseUnits <= 0) {
+        throw const FormatException('Pack quantity must be greater than zero.');
+      }
       final stock = widget.item == null
           ? _parseQuantity(_stock.text, scale)
           : 0;
@@ -760,6 +791,7 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
           barcode: _barcode.text,
           unitCode: _unit,
           quantityScale: scale,
+          packQuantityBaseUnits: packQuantityBaseUnits,
           sellingPricePaise: price,
           costPricePaise: cost,
           gstRateBps: gst,

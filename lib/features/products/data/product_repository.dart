@@ -11,6 +11,19 @@ class ProductCatalogEntry {
   final Product product;
   final String? barcode;
   final int stockBaseUnits;
+
+  int get packQuantityBaseUnits =>
+      product.packQuantityBaseUnits ?? product.quantityScale;
+
+  String get packSizeLabel {
+    final amount = packQuantityBaseUnits / product.quantityScale;
+    final formatted = amount
+        .toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 3)
+        .replaceFirst(RegExp(r'\.?0+$'), '');
+    return '$formatted ${product.unitCode}';
+  }
+
+  String get displayName => '${product.name} — $packSizeLabel';
 }
 
 class ProductDraft {
@@ -21,6 +34,7 @@ class ProductDraft {
     this.barcode,
     required this.unitCode,
     required this.quantityScale,
+    required this.packQuantityBaseUnits,
     required this.sellingPricePaise,
     this.costPricePaise,
     this.gstRateBps,
@@ -33,6 +47,7 @@ class ProductDraft {
   final String? barcode;
   final String unitCode;
   final int quantityScale;
+  final int packQuantityBaseUnits;
   final int sellingPricePaise;
   final int? costPricePaise;
   final int? gstRateBps;
@@ -117,6 +132,7 @@ class ProductRepository {
         sku: Value(_cleanOptional(draft.sku)),
         unitCode: Value(draft.unitCode),
         quantityScale: Value(draft.quantityScale),
+        packQuantityBaseUnits: Value(draft.packQuantityBaseUnits),
         sellingPricePaise: draft.sellingPricePaise,
         costPricePaise: Value(draft.costPricePaise),
         gstRateBps: Value(draft.gstRateBps),

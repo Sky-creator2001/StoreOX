@@ -42,6 +42,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late final TextEditingController _gstin;
   late final TextEditingController _footer;
   late final TextEditingController _prefix;
+  late final TextEditingController _iconPath;
   String _selectedPrinterUrl = '';
   List<Printer> _printers = const [];
   bool _loadingPrinters = true;
@@ -51,6 +52,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late int _paperWidth;
   late int _receiptCopies;
   late bool _autoPrint;
+  late bool _showGstin;
+  late bool _showInvoiceDate;
+  late bool _showPayment;
+  late String _headerAlignment;
   bool _saving = false;
 
   @override
@@ -60,6 +65,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _gstin = TextEditingController(text: widget.profile.gstin ?? '');
     _footer = TextEditingController(text: widget.profile.receiptFooter);
     _prefix = TextEditingController(text: widget.profile.invoicePrefix);
+    _iconPath = TextEditingController(text: widget.profile.receiptIconPath);
     _selectedPrinterUrl = widget.profile.printerUrl;
     _loadPrinters();
     _gstMode = widget.profile.gstMode;
@@ -67,6 +73,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _paperWidth = widget.profile.paperWidthMm;
     _receiptCopies = widget.profile.receiptCopies;
     _autoPrint = widget.profile.autoPrint;
+    _showGstin = widget.profile.showGstinOnReceipt;
+    _showInvoiceDate = widget.profile.showInvoiceDateOnReceipt;
+    _showPayment = widget.profile.showPaymentOnReceipt;
+    _headerAlignment = widget.profile.receiptHeaderAlignment;
   }
 
   @override
@@ -75,6 +85,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _gstin.dispose();
     _footer.dispose();
     _prefix.dispose();
+    _iconPath.dispose();
     super.dispose();
   }
 
@@ -186,6 +197,60 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                       border: OutlineInputBorder(),
                       counterText: '',
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _iconPath,
+                    decoration: InputDecoration(
+                      labelText: 'Shop icon image path (optional)',
+                      hintText: '/path/to/shop-logo.png',
+                      helperText: 'Use a PNG or JPEG file. Clear the path to remove the icon.',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: _iconPath.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Remove shop icon',
+                              onPressed: () => setState(_iconPath.clear),
+                              icon: const Icon(Icons.clear),
+                            ),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: _headerAlignment,
+                    decoration: const InputDecoration(
+                      labelText: 'Shop header alignment',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'left', child: Text('Left')),
+                      DropdownMenuItem(value: 'center', child: Text('Center')),
+                      DropdownMenuItem(value: 'right', child: Text('Right')),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _headerAlignment = value ?? 'center'),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show GSTIN'),
+                    value: _showGstin,
+                    onChanged: (value) => setState(() => _showGstin = value),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show invoice date and time'),
+                    subtitle: const Text('Time prints in 12-hour format.'),
+                    value: _showInvoiceDate,
+                    onChanged: (value) =>
+                        setState(() => _showInvoiceDate = value),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show payment details'),
+                    value: _showPayment,
+                    onChanged: (value) => setState(() => _showPayment = value),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -435,6 +500,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               printerUrl: _selectedPrinterUrl,
               autoPrint: _autoPrint,
               receiptCopies: _receiptCopies,
+              receiptIconPath: _iconPath.text,
+              showGstinOnReceipt: _showGstin,
+              showInvoiceDateOnReceipt: _showInvoiceDate,
+              showPaymentOnReceipt: _showPayment,
+              receiptHeaderAlignment: _headerAlignment,
             ),
           );
       ref.invalidate(storeProfileProvider(storeId));

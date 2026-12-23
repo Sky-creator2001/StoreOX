@@ -18,6 +18,11 @@ class StoreProfile {
     required this.printerUrl,
     required this.autoPrint,
     required this.receiptCopies,
+    required this.receiptIconPath,
+    required this.showGstinOnReceipt,
+    required this.showInvoiceDateOnReceipt,
+    required this.showPaymentOnReceipt,
+    required this.receiptHeaderAlignment,
   });
 
   final String id;
@@ -31,6 +36,11 @@ class StoreProfile {
   final String printerUrl;
   final bool autoPrint;
   final int receiptCopies;
+  final String receiptIconPath;
+  final bool showGstinOnReceipt;
+  final bool showInvoiceDateOnReceipt;
+  final bool showPaymentOnReceipt;
+  final String receiptHeaderAlignment;
 }
 
 class StoreProfileDraft {
@@ -45,6 +55,11 @@ class StoreProfileDraft {
     required this.printerUrl,
     required this.autoPrint,
     required this.receiptCopies,
+    required this.receiptIconPath,
+    required this.showGstinOnReceipt,
+    required this.showInvoiceDateOnReceipt,
+    required this.showPaymentOnReceipt,
+    required this.receiptHeaderAlignment,
   });
 
   final String name;
@@ -57,6 +72,11 @@ class StoreProfileDraft {
   final String printerUrl;
   final bool autoPrint;
   final int receiptCopies;
+  final String receiptIconPath;
+  final bool showGstinOnReceipt;
+  final bool showInvoiceDateOnReceipt;
+  final bool showPaymentOnReceipt;
+  final String receiptHeaderAlignment;
 }
 
 class StoreProfileRepository {
@@ -125,6 +145,11 @@ class StoreProfileRepository {
       printerUrl: readText('printer.usb_id', readText('printer.usb_name', '')),
       autoPrint: readBool('printer.auto_print', false),
       receiptCopies: readInt('printer.receipt_copies', 1),
+      receiptIconPath: readText('receipt.icon_path', ''),
+      showGstinOnReceipt: readBool('receipt.show_gstin', true),
+      showInvoiceDateOnReceipt: readBool('receipt.show_invoice_date', true),
+      showPaymentOnReceipt: readBool('receipt.show_payment', true),
+      receiptHeaderAlignment: readText('receipt.header_alignment', 'center'),
     );
   }
 
@@ -153,6 +178,11 @@ class StoreProfileRepository {
         'printer.usb_id': draft.printerUrl.trim(),
         'printer.auto_print': draft.autoPrint,
         'printer.receipt_copies': draft.receiptCopies,
+        'receipt.icon_path': draft.receiptIconPath.trim(),
+        'receipt.show_gstin': draft.showGstinOnReceipt,
+        'receipt.show_invoice_date': draft.showInvoiceDateOnReceipt,
+        'receipt.show_payment': draft.showPaymentOnReceipt,
+        'receipt.header_alignment': draft.receiptHeaderAlignment,
       };
       for (final entry in settings.entries) {
         await _database

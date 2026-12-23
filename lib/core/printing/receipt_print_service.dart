@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:pdf/pdf.dart';
@@ -86,19 +87,42 @@ class ReceiptPrintService {
       _database.salePayments,
     )..where((row) => row.saleId.equals(saleId))).get();
     final snapshot = _decodeMap(sale.shopSnapshotJson);
-    final storeSettings =
-        await (_database.select(_database.storeSettings)..where(
-              (row) =>
-                  row.storeId.equals(sale.storeId) &
-                  row.key.equals('receipt.footer_text'),
-            ))
-            .getSingleOrNull();
-    final footer = storeSettings == null
-        ? 'Thank you for shopping with us!'
-        : _decodeString(
-            storeSettings.valueJson,
-            'Thank you for shopping with us!',
-          );
+    final settingRows = await (_database.select(
+      _database.storeSettings,
+    )..where((row) => row.storeId.equals(sale.storeId))).get();
+    final settings = <String, String>{
+      for (final setting in settingRows) setting.key: setting.valueJson,
+    };
+    String readText(String key, String fallback) => settings[key] == null
+        ? fallback
+        : _decodeString(settings[key]!, fallback);
+    bool readBool(String key, bool fallback) {
+      final raw = settings[key];
+      if (raw == null) return fallback;
+      try {
+        final value = jsonDecode(raw);
+        return value is bool ? value : fallback;
+      } on FormatException {
+        return fallback;
+      }
+    }
+
+    final footer = readText(
+      'receipt.footer_text',
+      'Thank you for shopping with us!',
+    );
+    final iconPath = readText('receipt.icon_path', '');
+    pw.MemoryImage? shopIcon;
+    if (iconPath.isNotEmpty) {
+      try {
+        final imageFile = File(iconPath);
+        if (await imageFile.exists()) {
+          shopIcon = pw.MemoryImage(await imageFile.readAsBytes());
+        }
+      } on FileSystemException {
+        shopIcon = null;
+      }
+    }
     final date = DateTime.fromMillisecondsSinceEpoch(sale.createdAt).toLocal();
     final lines = items
         .map(
@@ -136,6 +160,11 @@ class ReceiptPrintService {
           cashTenderedPaise: cashTenderedPaise,
           changePaise: changePaise,
           footer: footer,
+          shopIcon: shopIcon,
+          showGstin: readBool('receipt.show_gstin', true),
+          showInvoiceDate: readBool('receipt.show_invoice_date', true),
+          showPayment: readBool('receipt.show_payment', true),
+          headerAlignment: readText('receipt.header_alignment', 'center'),
         ),
       );
     }
@@ -164,37 +193,49 @@ class ReceiptPrintService {
     required int cashTenderedPaise,
     required int changePaise,
     required String footer,
+    required pw.MemoryImage? shopIcon,
+    required bool showGstin,
+    required bool showInvoiceDate,
+    required bool showPayment,
+    required String headerAlignment,
   }) => pw.Page(
     pageFormat: pageFormat,
     build: (_) => pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      crossAxisAlignment: headerAlignment == 'left'
+          ? pw.CrossAxisAlignment.start
+          : headerAlignment == 'right'
+          ? pw.CrossAxisAlignment.end
+          : pw.CrossAxisAlignment.stretch,
       children: [
+        if (shopIcon != null)
+          pw.Center(
+            child: pw.Container(
+              constraints: const pw.BoxConstraints(maxWidth: 48, maxHeight: 48),
+              child: pw.Image(shopIcon, fit: pw.BoxFit.contain),
+            ),
+          ),
         pw.Text(
           storeName,
-          textAlign: pw.TextAlign.center,
+          textAlign: _pdfAlignment(headerAlignment),
           style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
         ),
-        if (gstin.isNotEmpty)
+        if (showGstin && gstin.isNotEmpty)
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 3),
             child: pw.Text(
               'GSTIN $gstin',
-              textAlign: pw.TextAlign.center,
+              textAlign: _pdfAlignment(headerAlignment),
               style: const pw.TextStyle(fontSize: 8),
             ),
           ),
         pw.SizedBox(height: 8),
-        pw.Text(
-          'TAX INVOICE',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
-        ),
         pw.Divider(),
         pw.Text('Bill: $invoiceNumber', style: const pw.TextStyle(fontSize: 9)),
-        pw.Text(
-          'Date: ${_formatDate(date)}',
-          style: const pw.TextStyle(fontSize: 9),
-        ),
+        if (showInvoiceDate)
+          pw.Text(
+            'Date: ${_formatDate(date)}',
+            style: const pw.TextStyle(fontSize: 9),
+          ),
         pw.SizedBox(height: 7),
         pw.Divider(),
         for (final line in lines) ...[
@@ -241,20 +282,22 @@ class ReceiptPrintService {
           ],
         ),
         pw.Divider(),
-        pw.Text(
-          'Payment: $paymentMethod',
-          style: const pw.TextStyle(fontSize: 9),
-        ),
-        if (paymentMethod == 'UPI' &&
+        if (showPayment)
+          pw.Text(
+            'Payment: $paymentMethod',
+            style: const pw.TextStyle(fontSize: 9),
+          ),
+        if (showPayment &&
+            paymentMethod == 'UPI' &&
             upiReference != null &&
             upiReference.isNotEmpty)
           pw.Text(
             'UPI ref: $upiReference',
             style: const pw.TextStyle(fontSize: 8),
           ),
-        if (cashTenderedPaise > 0)
+        if (showPayment && cashTenderedPaise > 0)
           _receiptRow('Cash received', cashTenderedPaise),
-        if (changePaise > 0) _receiptRow('Change', changePaise),
+        if (showPayment && changePaise > 0) _receiptRow('Change', changePaise),
         pw.SizedBox(height: 10),
         pw.Text(
           footer,
@@ -293,8 +336,17 @@ class ReceiptPrintService {
         .replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
-  String _formatDate(DateTime date) =>
-      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  String _formatDate(DateTime date) {
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final period = date.hour < 12 ? 'AM' : 'PM';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} ${hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')} $period';
+  }
+
+  pw.TextAlign _pdfAlignment(String alignment) => switch (alignment) {
+    'left' => pw.TextAlign.left,
+    'right' => pw.TextAlign.right,
+    _ => pw.TextAlign.center,
+  };
 
   String _money(int paise) => 'Rs. ${(paise / 100).toStringAsFixed(2)}';
 

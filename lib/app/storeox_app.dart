@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/database/database_provider.dart';
+import '../features/auth/data/auth_session_provider.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/products/presentation/products_screen.dart';
 import '../features/inventory/presentation/inventory_screen.dart';
@@ -21,8 +22,6 @@ class StoreOxApp extends ConsumerStatefulWidget {
 }
 
 class _StoreOxAppState extends ConsumerState<StoreOxApp> {
-  bool _signedIn = false;
-
   static final _router = GoRouter(
     initialLocation: '/',
     routes: [
@@ -70,12 +69,14 @@ class _StoreOxAppState extends ConsumerState<StoreOxApp> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_signedIn) {
+    if (!ref.watch(authSessionProvider)) {
       return MaterialApp(
         title: 'StoreOX',
         debugShowCheckedModeBanner: false,
         theme: StoreOxTheme.light,
-        home: LoginScreen(onSignedIn: () => setState(() => _signedIn = true)),
+        home: LoginScreen(
+          onSignedIn: () => ref.read(authSessionProvider.notifier).signIn(),
+        ),
       );
     }
     final bootstrap = ref.watch(storeBootstrapProvider);

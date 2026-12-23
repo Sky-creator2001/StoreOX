@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../app/widgets/app_screen_header.dart';
 import '../../../core/printing/receipt_printer_provider.dart';
+import '../../auth/data/auth_session_provider.dart';
 import '../data/store_profile_providers.dart';
 import '../data/store_profile_repository.dart';
 
@@ -414,6 +415,23 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                       : const Icon(Icons.save_outlined),
                   label: Text(_saving ? 'Saving…' : 'Save settings'),
                 ),
+              ),
+              const SizedBox(height: 20),
+              _section(
+                'Account',
+                children: [
+                  const Text('Sign out of this StoreOX session.'),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          ref.read(authSessionProvider.notifier).signOut(),
+                      icon: const Icon(Icons.logout),
+                      label: const Text('Log out'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

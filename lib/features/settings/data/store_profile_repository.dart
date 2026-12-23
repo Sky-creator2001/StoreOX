@@ -20,6 +20,7 @@ class StoreProfile {
     required this.receiptCopies,
     required this.receiptIconPath,
     required this.receiptIconData,
+    required this.showReceiptLogo,
     required this.showGstinOnReceipt,
     required this.showInvoiceDateOnReceipt,
     required this.showPaymentOnReceipt,
@@ -40,6 +41,7 @@ class StoreProfile {
   final int receiptCopies;
   final String receiptIconPath;
   final String receiptIconData;
+  final bool showReceiptLogo;
   final bool showGstinOnReceipt;
   final bool showInvoiceDateOnReceipt;
   final bool showPaymentOnReceipt;
@@ -61,6 +63,7 @@ class StoreProfileDraft {
     required this.receiptCopies,
     required this.receiptIconPath,
     required this.receiptIconData,
+    required this.showReceiptLogo,
     required this.showGstinOnReceipt,
     required this.showInvoiceDateOnReceipt,
     required this.showPaymentOnReceipt,
@@ -80,6 +83,7 @@ class StoreProfileDraft {
   final int receiptCopies;
   final String receiptIconPath;
   final String receiptIconData;
+  final bool showReceiptLogo;
   final bool showGstinOnReceipt;
   final bool showInvoiceDateOnReceipt;
   final bool showPaymentOnReceipt;
@@ -155,6 +159,7 @@ class StoreProfileRepository {
       receiptCopies: readInt('printer.receipt_copies', 1),
       receiptIconPath: readText('receipt.icon_path', ''),
       receiptIconData: readText('receipt.icon_data', ''),
+      showReceiptLogo: readBool('receipt.show_logo', true),
       showGstinOnReceipt: readBool('receipt.show_gstin', true),
       showInvoiceDateOnReceipt: readBool('receipt.show_invoice_date', true),
       showPaymentOnReceipt: readBool('receipt.show_payment', true),
@@ -190,6 +195,7 @@ class StoreProfileRepository {
         'printer.receipt_copies': draft.receiptCopies,
         'receipt.icon_path': draft.receiptIconPath.trim(),
         'receipt.icon_data': draft.receiptIconData,
+        'receipt.show_logo': draft.showReceiptLogo,
         'receipt.show_gstin': draft.showGstinOnReceipt,
         'receipt.show_invoice_date': draft.showInvoiceDateOnReceipt,
         'receipt.show_payment': draft.showPaymentOnReceipt,

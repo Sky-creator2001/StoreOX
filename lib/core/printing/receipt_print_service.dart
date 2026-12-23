@@ -20,15 +20,7 @@ class ReceiptPrintService {
     required int paperWidthMm,
     required int copies,
   }) async {
-    final aventechLogoData = await rootBundle.load(
-      'assets/brand/aventech-logo.png',
-    );
-    final aventechLogo = pw.MemoryImage(
-      aventechLogoData.buffer.asUint8List(
-        aventechLogoData.offsetInBytes,
-        aventechLogoData.lengthInBytes,
-      ),
-    );
+    final aventechLogo = await _loadAventechLogo();
     final pageFormat = _pageFormat(paperWidthMm, 155);
     final paper = await _printerPaper(printer, paperWidthMm);
     final document = pw.Document();
@@ -135,17 +127,18 @@ class ReceiptPrintService {
       'receipt.footer_text',
       'Thank you for shopping with us!',
     );
+    final showLogo = readBool('receipt.show_logo', true);
     final iconPath = readText('receipt.icon_path', '');
     final iconData = readText('receipt.icon_data', '');
     pw.MemoryImage? shopIcon;
-    if (iconData.isNotEmpty) {
+    if (showLogo && iconData.isNotEmpty) {
       try {
         shopIcon = pw.MemoryImage(base64Decode(iconData));
       } on FormatException {
         shopIcon = null;
       }
     }
-    if (shopIcon == null && iconPath.isNotEmpty) {
+    if (showLogo && shopIcon == null && iconPath.isNotEmpty) {
       try {
         final imageFile = File(iconPath);
         if (await imageFile.exists()) {
@@ -154,6 +147,9 @@ class ReceiptPrintService {
       } on FileSystemException {
         shopIcon = null;
       }
+    }
+    if (showLogo && shopIcon == null) {
+      shopIcon = await _loadAventechLogo();
     }
     final date = DateTime.fromMillisecondsSinceEpoch(sale.createdAt).toLocal();
     final lines = items
@@ -375,6 +371,13 @@ class ReceiptPrintService {
       marginRight: 7 * PdfPageFormat.mm,
       marginTop: 3 * PdfPageFormat.mm,
       marginBottom: 3 * PdfPageFormat.mm,
+    );
+  }
+
+  Future<pw.MemoryImage> _loadAventechLogo() async {
+    final data = await rootBundle.load('assets/brand/aventech-logo.png');
+    return pw.MemoryImage(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
     );
   }
 

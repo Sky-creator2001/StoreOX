@@ -51,6 +51,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late final TextEditingController _prefix;
   late final TextEditingController _iconPath;
   late String _iconData;
+  late bool _showReceiptLogo;
   String _selectedPrinterUrl = '';
   List<Printer> _printers = const [];
   bool _loadingPrinters = true;
@@ -76,6 +77,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _prefix = TextEditingController(text: widget.profile.invoicePrefix);
     _iconPath = TextEditingController(text: widget.profile.receiptIconPath);
     _iconData = widget.profile.receiptIconData;
+    _showReceiptLogo = widget.profile.showReceiptLogo;
     _selectedPrinterUrl = widget.profile.printerUrl;
     _loadPrinters();
     _gstMode = widget.profile.gstMode;
@@ -255,6 +257,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                             onPressed: () => setState(() {
                               _iconPath.clear();
                               _iconData = '';
+                              _showReceiptLogo = false;
                             }),
                             icon: const Icon(Icons.delete_outline),
                           ),
@@ -263,6 +266,16 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show logo on bills'),
+                    subtitle: const Text(
+                      'Uses your shop icon, or the Aventech logo when no shop icon is selected.',
+                    ),
+                    value: _showReceiptLogo,
+                    onChanged: (value) =>
+                        setState(() => _showReceiptLogo = value),
+                  ),
                   DropdownButtonFormField<String>(
                     initialValue: _headerAlignment,
                     decoration: const InputDecoration(
@@ -563,6 +576,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         setState(() {
           _iconPath.text = destination.path;
           _iconData = imageData;
+          _showReceiptLogo = true;
         });
       }
     } catch (error) {
@@ -603,6 +617,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               receiptCopies: _receiptCopies,
               receiptIconPath: _iconPath.text,
               receiptIconData: _iconData,
+              showReceiptLogo: _showReceiptLogo,
               showGstinOnReceipt: _showGstin,
               showInvoiceDateOnReceipt: _showInvoiceDate,
               showPaymentOnReceipt: _showPayment,

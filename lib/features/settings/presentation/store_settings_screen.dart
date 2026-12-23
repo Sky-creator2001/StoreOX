@@ -11,6 +11,7 @@ import 'package:printing/printing.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../app/widgets/app_screen_header.dart';
 import '../../../core/printing/receipt_printer_provider.dart';
+import '../../../core/printing/label_print_service.dart';
 import '../../auth/data/auth_session_provider.dart';
 import '../data/store_profile_providers.dart';
 import '../data/store_profile_repository.dart';
@@ -53,6 +54,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late String _iconData;
   late bool _showReceiptLogo;
   String _selectedPrinterUrl = '';
+  String _selectedLabelPrinterUrl = '';
+  int _labelWidthMm = 50;
+  int _labelHeightMm = 30;
   List<Printer> _printers = const [];
   bool _loadingPrinters = true;
   String? _printerError;
@@ -79,6 +83,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _iconData = widget.profile.receiptIconData;
     _showReceiptLogo = widget.profile.showReceiptLogo;
     _selectedPrinterUrl = widget.profile.printerUrl;
+    _selectedLabelPrinterUrl = widget.profile.labelPrinterUrl;
+    _labelWidthMm = widget.profile.labelWidthMm;
+    _labelHeightMm = widget.profile.labelHeightMm;
     _loadPrinters();
     _gstMode = widget.profile.gstMode;
     _taxPriceMode = widget.profile.taxPriceMode;
@@ -422,6 +429,106 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ],
               ),
               const SizedBox(height: 20),
+              _section(
+                'Thermal label printer · TVS LP 46 Dlite',
+                children: [
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(
+                      'label-printer-$_selectedLabelPrinterUrl-${_printers.length}',
+                    ),
+                    initialValue:
+                        _printers.any(
+                          (printer) => printer.url == _selectedLabelPrinterUrl,
+                        )
+                        ? _selectedLabelPrinterUrl
+                        : '',
+                    decoration: InputDecoration(
+                      labelText: 'Connected label printer',
+                      border: const OutlineInputBorder(),
+                      helperText: _loadingPrinters
+                          ? 'Searching installed printers…'
+                          : 'Select the installed TVS LP 46 Dlite Windows printer.',
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('Select a printer'),
+                      ),
+                      for (final printer in _printers)
+                        DropdownMenuItem(
+                          value: printer.url,
+                          enabled: printer.isAvailable,
+                          child: Text(
+                            '${printer.name}${printer.isAvailable ? '' : ' · Offline'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _selectedLabelPrinterUrl = value ?? ''),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _labelWidthMm,
+                          decoration: const InputDecoration(
+                            labelText: 'Label width',
+                            suffixText: 'mm',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [25, 30, 40, 50, 60, 75, 100, 108]
+                              .map(
+                                (width) => DropdownMenuItem(
+                                  value: width,
+                                  child: Text('$width mm'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) =>
+                              setState(() => _labelWidthMm = value ?? 50),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _labelHeightMm,
+                          decoration: const InputDecoration(
+                            labelText: 'Label height',
+                            suffixText: 'mm',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [10, 15, 20, 25, 30, 40, 50, 60]
+                              .map(
+                                (height) => DropdownMenuItem(
+                                  value: height,
+                                  child: Text('$height mm'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) =>
+                              setState(() => _labelHeightMm = value ?? 30),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _selectedLabelPrinter == null || _saving
+                        ? null
+                        : _testLabelPrint,
+                    icon: const Icon(Icons.qr_code_2_outlined),
+                    label: const Text('Print test label'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Set the same label dimensions in the TVS Windows driver. The LP 46 Dlite supports media up to 108 mm print width.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
@@ -476,6 +583,15 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   Printer? get _selectedPrinter {
     for (final printer in _printers) {
       if (printer.url == _selectedPrinterUrl && printer.isAvailable) {
+        return printer;
+      }
+    }
+    return null;
+  }
+
+  Printer? get _selectedLabelPrinter {
+    for (final printer in _printers) {
+      if (printer.url == _selectedLabelPrinterUrl && printer.isAvailable) {
         return printer;
       }
     }
@@ -552,6 +668,39 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     }
   }
 
+  Future<void> _testLabelPrint() async {
+    final printer = _selectedLabelPrinter;
+    if (printer == null) return;
+    setState(() => _saving = true);
+    try {
+      final printed = await ref
+          .read(labelPrintServiceProvider)
+          .printLabels(
+            printer: printer,
+            widthMm: _labelWidthMm,
+            heightMm: _labelHeightMm,
+            labels: const [
+              BarcodeLabel(
+                name: 'StoreOX test label',
+                barcode: 'SOX-TEST-0001',
+                quantity: 1,
+              ),
+            ],
+          );
+      if (mounted) {
+        _showMessage(
+          printed
+              ? 'Test label sent to ${printer.name}.'
+              : 'The test label did not complete.',
+        );
+      }
+    } catch (error) {
+      if (mounted) _showMessage('Could not print test label: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _chooseShopIcon() async {
     final file = await openFile(
       acceptedTypeGroups: const [
@@ -623,6 +772,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               showPaymentOnReceipt: _showPayment,
               showPoweredByOnReceipt: _showPoweredBy,
               receiptHeaderAlignment: _headerAlignment,
+              labelPrinterUrl: _selectedLabelPrinterUrl,
+              labelWidthMm: _labelWidthMm,
+              labelHeightMm: _labelHeightMm,
             ),
           );
       ref.invalidate(storeProfileProvider(storeId));

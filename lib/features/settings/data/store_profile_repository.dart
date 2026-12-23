@@ -26,6 +26,9 @@ class StoreProfile {
     required this.showPaymentOnReceipt,
     required this.showPoweredByOnReceipt,
     required this.receiptHeaderAlignment,
+    required this.labelPrinterUrl,
+    required this.labelWidthMm,
+    required this.labelHeightMm,
   });
 
   final String id;
@@ -47,6 +50,9 @@ class StoreProfile {
   final bool showPaymentOnReceipt;
   final bool showPoweredByOnReceipt;
   final String receiptHeaderAlignment;
+  final String labelPrinterUrl;
+  final int labelWidthMm;
+  final int labelHeightMm;
 }
 
 class StoreProfileDraft {
@@ -69,6 +75,9 @@ class StoreProfileDraft {
     required this.showPaymentOnReceipt,
     required this.showPoweredByOnReceipt,
     required this.receiptHeaderAlignment,
+    required this.labelPrinterUrl,
+    required this.labelWidthMm,
+    required this.labelHeightMm,
   });
 
   final String name;
@@ -89,6 +98,9 @@ class StoreProfileDraft {
   final bool showPaymentOnReceipt;
   final bool showPoweredByOnReceipt;
   final String receiptHeaderAlignment;
+  final String labelPrinterUrl;
+  final int labelWidthMm;
+  final int labelHeightMm;
 }
 
 class StoreProfileRepository {
@@ -165,6 +177,9 @@ class StoreProfileRepository {
       showPaymentOnReceipt: readBool('receipt.show_payment', true),
       showPoweredByOnReceipt: readBool('receipt.show_powered_by', true),
       receiptHeaderAlignment: readText('receipt.header_alignment', 'center'),
+      labelPrinterUrl: readText('label.printer_url', ''),
+      labelWidthMm: readInt('label.width_mm', 50),
+      labelHeightMm: readInt('label.height_mm', 30),
     );
   }
 
@@ -201,6 +216,9 @@ class StoreProfileRepository {
         'receipt.show_payment': draft.showPaymentOnReceipt,
         'receipt.show_powered_by': draft.showPoweredByOnReceipt,
         'receipt.header_alignment': draft.receiptHeaderAlignment,
+        'label.printer_url': draft.labelPrinterUrl.trim(),
+        'label.width_mm': draft.labelWidthMm,
+        'label.height_mm': draft.labelHeightMm,
       };
       for (final entry in settings.entries) {
         await _database

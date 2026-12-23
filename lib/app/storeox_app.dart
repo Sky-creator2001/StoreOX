@@ -12,6 +12,7 @@ import '../features/dashboard/presentation/overview_screen.dart';
 import '../features/reports/presentation/reports_screen.dart';
 import '../features/pos/presentation/pos_screen.dart';
 import '../features/settings/presentation/store_settings_screen.dart';
+import '../features/barcode/presentation/barcode_generator_screen.dart';
 import 'theme.dart';
 
 class StoreOxApp extends ConsumerStatefulWidget {
@@ -51,6 +52,11 @@ class _StoreOxAppState extends ConsumerState<StoreOxApp> {
             path: '/sales',
             pageBuilder: (_, state) =>
                 _animatedPage(state, const SalesScreen()),
+          ),
+          GoRoute(
+            path: '/barcode-generator',
+            pageBuilder: (_, state) =>
+                _animatedPage(state, const BarcodeGeneratorScreen()),
           ),
           GoRoute(
             path: '/reports',
@@ -153,6 +159,11 @@ class _StoreShell extends StatelessWidget {
     (label: 'Products', path: '/products', icon: Icons.inventory_2_outlined),
     (label: 'Inventory', path: '/inventory', icon: Icons.warehouse_outlined),
     (label: 'Sales', path: '/sales', icon: Icons.receipt_long_outlined),
+    (
+      label: 'Barcode Generator',
+      path: '/barcode-generator',
+      icon: Icons.qr_code_2_outlined,
+    ),
     (label: 'Reports', path: '/reports', icon: Icons.bar_chart_outlined),
     (label: 'Settings', path: '/settings', icon: Icons.settings_outlined),
   ];

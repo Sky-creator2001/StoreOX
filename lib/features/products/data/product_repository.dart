@@ -269,6 +269,43 @@ class ProductRepository {
     });
   }
 
+  Future<String> ensureBarcode(String storeId, ProductCatalogEntry item) async {
+    final existing = item.barcode?.trim();
+    if (existing != null && existing.isNotEmpty) return existing;
+    return _database.transaction(() async {
+      final current =
+          await (_database.select(_database.productBarcodes)..where(
+                (row) =>
+                    row.storeId.equals(storeId) &
+                    row.productId.equals(item.product.id),
+              ))
+              .getSingleOrNull();
+      if (current != null) return current.barcode;
+      String barcode;
+      do {
+        barcode =
+            'SOX${_uuid.v4().replaceAll('-', '').substring(0, 12).toUpperCase()}';
+      } while ((await (_database.select(_database.productBarcodes)..where(
+                (row) =>
+                    row.storeId.equals(storeId) & row.barcode.equals(barcode),
+              ))
+              .getSingleOrNull()) !=
+          null);
+      await _database
+          .into(_database.productBarcodes)
+          .insert(
+            ProductBarcodesCompanion.insert(
+              id: _uuid.v4(),
+              storeId: storeId,
+              productId: item.product.id,
+              barcode: barcode,
+              isPrimary: const Value(true),
+            ),
+          );
+      return barcode;
+    });
+  }
+
   Future<void> deactivate(String storeId, Product product) async {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await _database.transaction(() async {

@@ -367,8 +367,8 @@ class ReceiptPrintService {
     return PdfPageFormat(
       width,
       heightMm * PdfPageFormat.mm,
-      marginLeft: 7 * PdfPageFormat.mm,
-      marginRight: 7 * PdfPageFormat.mm,
+      marginLeft: 0,
+      marginRight: 0,
       marginTop: 3 * PdfPageFormat.mm,
       marginBottom: 3 * PdfPageFormat.mm,
     );

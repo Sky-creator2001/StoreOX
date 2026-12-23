@@ -1,0 +1,290 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/database/storeox_database.dart';
+
+class ProductCatalogEntry {
+  const ProductCatalogEntry(this.product, this.barcode, this.stockBaseUnits);
+
+  final Product product;
+  final String? barcode;
+  final int stockBaseUnits;
+}
+
+class ProductDraft {
+  const ProductDraft({
+    this.id,
+    required this.name,
+    this.sku,
+    this.barcode,
+    required this.unitCode,
+    required this.quantityScale,
+    required this.sellingPricePaise,
+    this.costPricePaise,
+    this.gstRateBps,
+    this.initialStockBaseUnits = 0,
+  });
+
+  final String? id;
+  final String name;
+  final String? sku;
+  final String? barcode;
+  final String unitCode;
+  final int quantityScale;
+  final int sellingPricePaise;
+  final int? costPricePaise;
+  final int? gstRateBps;
+  final int initialStockBaseUnits;
+}
+
+class ProductRepository {
+  ProductRepository(this._database);
+
+  final StoreOxDatabase _database;
+  static const _uuid = Uuid();
+
+  Stream<List<ProductCatalogEntry>> watchProducts(
+    String storeId,
+    String search,
+  ) {
+    final statement =
+        _database.select(_database.products).join([
+          leftOuterJoin(
+            _database.productBarcodes,
+            _database.productBarcodes.productId.equalsExp(
+                  _database.products.id,
+                ) &
+                _database.productBarcodes.storeId.equals(storeId),
+          ),
+          leftOuterJoin(
+            _database.stockBalances,
+            _database.stockBalances.productId.equalsExp(_database.products.id) &
+                _database.stockBalances.storeId.equals(storeId),
+          ),
+        ])..where(
+          _database.products.storeId.equals(storeId) &
+              _database.products.isActive.equals(true),
+        );
+
+    final term = search.trim();
+    if (term.isNotEmpty) {
+      final pattern = '%${term.replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
+      statement.where(
+        _database.products.name.like(pattern) |
+            _database.products.normalizedName.like(pattern) |
+            _database.products.sku.like(pattern) |
+            _database.productBarcodes.barcode.like(pattern),
+      );
+    }
+    statement.orderBy([OrderingTerm.asc(_database.products.name)]);
+
+    return statement.watch().map((rows) {
+      final byId = <String, ProductCatalogEntry>{};
+      for (final row in rows) {
+        final product = row.readTable(_database.products);
+        byId[product.id] = ProductCatalogEntry(
+          product,
+          row.readTableOrNull(_database.productBarcodes)?.barcode,
+          row.readTableOrNull(_database.stockBalances)?.quantityBaseUnits ?? 0,
+        );
+      }
+      return byId.values.toList(growable: false);
+    });
+  }
+
+  Future<void> save(String storeId, ProductDraft draft) async {
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await _database.transaction(() async {
+      Product? previous;
+      if (draft.id case final id?) {
+        previous =
+            await (_database.select(_database.products)..where(
+                  (product) =>
+                      product.id.equals(id) & product.storeId.equals(storeId),
+                ))
+                .getSingleOrNull();
+        if (previous == null) throw StateError('Product no longer exists.');
+      }
+
+      final id = previous?.id ?? _uuid.v4();
+      final companion = ProductsCompanion.insert(
+        id: id,
+        storeId: storeId,
+        name: draft.name.trim(),
+        normalizedName: draft.name.trim().toLowerCase(),
+        sku: Value(_cleanOptional(draft.sku)),
+        unitCode: Value(draft.unitCode),
+        quantityScale: Value(draft.quantityScale),
+        sellingPricePaise: draft.sellingPricePaise,
+        costPricePaise: Value(draft.costPricePaise),
+        gstRateBps: Value(draft.gstRateBps),
+        trackStock: const Value(true),
+        createdAt: previous?.createdAt ?? now,
+        updatedAt: now,
+      );
+      if (previous == null) {
+        await _database.into(_database.products).insert(companion);
+      } else {
+        await (_database.update(_database.products)..where(
+              (product) =>
+                  product.id.equals(id) & product.storeId.equals(storeId),
+            ))
+            .write(companion);
+      }
+
+      final barcode = _cleanOptional(draft.barcode);
+      final oldBarcode =
+          await (_database.select(_database.productBarcodes)..where(
+                (item) =>
+                    item.productId.equals(id) & item.storeId.equals(storeId),
+              ))
+              .get();
+      if (oldBarcode.map((item) => item.barcode).join('|') != (barcode ?? '')) {
+        await (_database.delete(_database.productBarcodes)..where(
+              (item) =>
+                  item.productId.equals(id) & item.storeId.equals(storeId),
+            ))
+            .go();
+        if (barcode != null) {
+          await _database
+              .into(_database.productBarcodes)
+              .insert(
+                ProductBarcodesCompanion.insert(
+                  id: _uuid.v4(),
+                  storeId: storeId,
+                  productId: id,
+                  barcode: barcode,
+                  isPrimary: const Value(true),
+                ),
+              );
+        }
+      }
+
+      if (previous == null && draft.initialStockBaseUnits > 0) {
+        await _database
+            .into(_database.stockBalances)
+            .insert(
+              StockBalancesCompanion.insert(
+                storeId: storeId,
+                productId: id,
+                quantityBaseUnits: Value(draft.initialStockBaseUnits),
+                updatedAt: now,
+              ),
+            );
+        await _database
+            .into(_database.stockMovements)
+            .insert(
+              StockMovementsCompanion.insert(
+                id: _uuid.v4(),
+                storeId: storeId,
+                productId: id,
+                kind: 'opening_balance',
+                quantityDelta: draft.initialStockBaseUnits,
+                sourceType: 'product_creation',
+                createdAt: now,
+              ),
+            );
+      }
+
+      final newSnapshot = <String, Object?>{
+        'name': draft.name.trim(),
+        'sku': _cleanOptional(draft.sku),
+        'barcode': barcode,
+        'unit': draft.unitCode,
+        'selling_price_paise': draft.sellingPricePaise,
+        'cost_price_paise': draft.costPricePaise,
+        'gst_rate_bps': draft.gstRateBps,
+      };
+      await _database
+          .into(_database.auditLog)
+          .insert(
+            AuditLogCompanion.insert(
+              id: _uuid.v4(),
+              storeId: storeId,
+              actionCode: previous == null
+                  ? 'product.created'
+                  : 'product.updated',
+              entityType: 'product',
+              entityId: id,
+              beforeJson: Value(
+                previous == null
+                    ? null
+                    : jsonEncode({
+                        'name': previous.name,
+                        'sku': previous.sku,
+                        'selling_price_paise': previous.sellingPricePaise,
+                        'cost_price_paise': previous.costPricePaise,
+                        'gst_rate_bps': previous.gstRateBps,
+                      }),
+              ),
+              afterJson: Value(jsonEncode(newSnapshot)),
+              reason: const Value('Product catalogue edit'),
+              createdAt: now,
+            ),
+          );
+      if (previous != null &&
+          previous.sellingPricePaise != draft.sellingPricePaise) {
+        await _database
+            .into(_database.auditLog)
+            .insert(
+              AuditLogCompanion.insert(
+                id: _uuid.v4(),
+                storeId: storeId,
+                actionCode: 'product.price_changed',
+                entityType: 'product',
+                entityId: id,
+                beforeJson: Value(
+                  jsonEncode({
+                    'selling_price_paise': previous.sellingPricePaise,
+                  }),
+                ),
+                afterJson: Value(
+                  jsonEncode({'selling_price_paise': draft.sellingPricePaise}),
+                ),
+                reason: const Value(
+                  'Selling price updated in product catalogue',
+                ),
+                createdAt: now,
+              ),
+            );
+      }
+    });
+  }
+
+  Future<void> deactivate(String storeId, Product product) async {
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await _database.transaction(() async {
+      await (_database.update(_database.products)..where(
+            (row) => row.id.equals(product.id) & row.storeId.equals(storeId),
+          ))
+          .write(
+            ProductsCompanion(
+              isActive: const Value(false),
+              updatedAt: Value(now),
+            ),
+          );
+      await _database
+          .into(_database.auditLog)
+          .insert(
+            AuditLogCompanion.insert(
+              id: _uuid.v4(),
+              storeId: storeId,
+              actionCode: 'product.deactivated',
+              entityType: 'product',
+              entityId: product.id,
+              beforeJson: Value(jsonEncode({'is_active': true})),
+              afterJson: Value(jsonEncode({'is_active': false})),
+              reason: const Value('Product deactivated in catalogue'),
+              createdAt: now,
+            ),
+          );
+    });
+  }
+
+  static String? _cleanOptional(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+}

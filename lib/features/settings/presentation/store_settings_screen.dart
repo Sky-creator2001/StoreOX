@@ -1,0 +1,454 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
+
+import '../../../core/database/database_provider.dart';
+import '../../../app/widgets/app_screen_header.dart';
+import '../../../core/printing/receipt_printer_provider.dart';
+import '../data/store_profile_providers.dart';
+import '../data/store_profile_repository.dart';
+
+class StoreSettingsScreen extends ConsumerWidget {
+  const StoreSettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final storeId = ref.watch(storeBootstrapProvider).asData?.value;
+    if (storeId == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final profile = ref.watch(storeProfileProvider(storeId));
+    return profile.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) =>
+          Center(child: Text('Could not load store settings: $error')),
+      data: (value) => value == null
+          ? const Center(child: Text('Store profile not found.'))
+          : _SettingsForm(profile: value),
+    );
+  }
+}
+
+class _SettingsForm extends ConsumerStatefulWidget {
+  const _SettingsForm({required this.profile});
+  final StoreProfile profile;
+
+  @override
+  ConsumerState<_SettingsForm> createState() => _SettingsFormState();
+}
+
+class _SettingsFormState extends ConsumerState<_SettingsForm> {
+  late final TextEditingController _name;
+  late final TextEditingController _gstin;
+  late final TextEditingController _footer;
+  late final TextEditingController _prefix;
+  String _selectedPrinterUrl = '';
+  List<Printer> _printers = const [];
+  bool _loadingPrinters = true;
+  String? _printerError;
+  late String _gstMode;
+  late String _taxPriceMode;
+  late int _paperWidth;
+  late int _receiptCopies;
+  late bool _autoPrint;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.profile.name);
+    _gstin = TextEditingController(text: widget.profile.gstin ?? '');
+    _footer = TextEditingController(text: widget.profile.receiptFooter);
+    _prefix = TextEditingController(text: widget.profile.invoicePrefix);
+    _selectedPrinterUrl = widget.profile.printerUrl;
+    _loadPrinters();
+    _gstMode = widget.profile.gstMode;
+    _taxPriceMode = widget.profile.taxPriceMode;
+    _paperWidth = widget.profile.paperWidthMm;
+    _receiptCopies = widget.profile.receiptCopies;
+    _autoPrint = widget.profile.autoPrint;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _gstin.dispose();
+    _footer.dispose();
+    _prefix.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(32),
+    children: [
+      const AppScreenHeader(
+        title: 'Settings',
+        subtitle: 'Configure your shop identity and receipt defaults.',
+        icon: Icons.settings_outlined,
+      ),
+      const SizedBox(height: 24),
+      Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 760,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _section(
+                'Shop profile',
+                children: [
+                  TextField(
+                    controller: _name,
+                    decoration: const InputDecoration(
+                      labelText: 'Shop name',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: _gstMode,
+                    decoration: const InputDecoration(
+                      labelText: 'Billing mode',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'non_gst',
+                        child: Text('Non-GST billing'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'gst',
+                        child: Text('GST billing'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _gstMode = value ?? 'non_gst'),
+                  ),
+                  if (_gstMode == 'gst') ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _gstin,
+                      textCapitalization: TextCapitalization.characters,
+                      maxLength: 15,
+                      decoration: const InputDecoration(
+                        labelText: 'GSTIN',
+                        border: OutlineInputBorder(),
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: _taxPriceMode,
+                      decoration: const InputDecoration(
+                        labelText: 'Product selling prices',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'inclusive',
+                          child: Text('GST included in the entered price'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'exclusive',
+                          child: Text('Add GST to the entered price'),
+                        ),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _taxPriceMode = value ?? 'inclusive'),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 20),
+              _section(
+                'Receipt layout',
+                children: [
+                  DropdownButtonFormField<int>(
+                    initialValue: _paperWidth,
+                    decoration: const InputDecoration(
+                      labelText: 'Thermal paper width',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 58, child: Text('58 mm')),
+                      DropdownMenuItem(value: 80, child: Text('80 mm')),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _paperWidth = value ?? 80),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _prefix,
+                    maxLength: 8,
+                    decoration: const InputDecoration(
+                      labelText: 'Invoice prefix',
+                      border: OutlineInputBorder(),
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _footer,
+                    maxLines: 2,
+                    maxLength: 120,
+                    decoration: const InputDecoration(
+                      labelText: 'Receipt footer',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              _section(
+                'USB printer',
+                children: [
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(
+                      'printer-$_selectedPrinterUrl-${_printers.length}',
+                    ),
+                    initialValue:
+                        _printers.any(
+                          (printer) => printer.url == _selectedPrinterUrl,
+                        )
+                        ? _selectedPrinterUrl
+                        : '',
+                    decoration: InputDecoration(
+                      labelText: 'Connected USB printer',
+                      border: const OutlineInputBorder(),
+                      helperText:
+                          _printerError ??
+                          (_loadingPrinters
+                              ? 'Searching installed printers…'
+                              : 'Choose the USB printer installed in macOS or Windows.'),
+                      suffixIcon: IconButton(
+                        tooltip: 'Refresh printers',
+                        onPressed: _loadingPrinters ? null : _loadPrinters,
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('Select a printer'),
+                      ),
+                      for (final printer in _printers)
+                        DropdownMenuItem(
+                          value: printer.url,
+                          enabled: printer.isAvailable,
+                          child: Text(
+                            '${printer.name}${printer.isDefault ? ' · Default' : ''}${printer.isAvailable ? '' : ' · Offline'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _selectedPrinterUrl = value ?? ''),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Print automatically after checkout'),
+                    subtitle: const Text(
+                      'Print the receipt after completing checkout, unless you choose not to print.',
+                    ),
+                    value: _autoPrint,
+                    onChanged: (value) => setState(() => _autoPrint = value),
+                  ),
+                  DropdownButtonFormField<int>(
+                    initialValue: _receiptCopies,
+                    decoration: const InputDecoration(
+                      labelText: 'Receipt copies',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('1 copy')),
+                      DropdownMenuItem(value: 2, child: Text('2 copies')),
+                      DropdownMenuItem(value: 3, child: Text('3 copies')),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _receiptCopies = value ?? 1),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _selectedPrinter == null || _loadingPrinters
+                            ? null
+                            : _testPrint,
+                        icon: const Icon(Icons.print_outlined),
+                        label: const Text('Test print'),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'The bill prints directly to the selected printer. Use this to check alignment and paper width.',
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: _saving
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(_saving ? 'Saving…' : 'Save settings'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _section(String title, {required List<Widget> children}) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    ),
+  );
+
+  Printer? get _selectedPrinter {
+    for (final printer in _printers) {
+      if (printer.url == _selectedPrinterUrl && printer.isAvailable) {
+        return printer;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _loadPrinters() async {
+    setState(() {
+      _loadingPrinters = true;
+      _printerError = null;
+    });
+    try {
+      final printInfo = await Printing.info();
+      if (!printInfo.canListPrinters) {
+        throw StateError('Printer discovery is unavailable on this device.');
+      }
+      final printers = await ref
+          .read(receiptPrintServiceProvider)
+          .listPrinters();
+      var selectedUrl = _selectedPrinterUrl;
+      final saved = widget.profile.printerUrl;
+      if (saved.isNotEmpty &&
+          !printers.any((printer) => printer.url == saved)) {
+        for (final printer in printers) {
+          if (printer.name == saved) {
+            selectedUrl = printer.url;
+            break;
+          }
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _printers = printers;
+          _selectedPrinterUrl =
+              printers.any((printer) => printer.url == selectedUrl)
+              ? selectedUrl
+              : '';
+          _loadingPrinters = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _printerError = 'Could not list printers: $error';
+          _loadingPrinters = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _testPrint() async {
+    final printer = _selectedPrinter;
+    if (printer == null) return;
+    setState(() => _saving = true);
+    try {
+      final printed = await ref
+          .read(receiptPrintServiceProvider)
+          .printTest(
+            printer: printer,
+            paperWidthMm: _paperWidth,
+            copies: _receiptCopies,
+          );
+      if (mounted) {
+        _showMessage(
+          printed
+              ? 'Test receipt sent to ${printer.name}.'
+              : 'The test print did not complete.',
+        );
+      }
+    } catch (error) {
+      if (mounted) _showMessage('Could not print test receipt: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _save() async {
+    final storeId = widget.profile.id;
+    final name = _name.text.trim();
+    final prefix = _prefix.text.trim();
+    if (name.isEmpty || prefix.isEmpty) {
+      _showMessage('Shop name and invoice prefix are required.');
+      return;
+    }
+    if (_gstMode == 'gst' &&
+        _gstin.text.trim().isNotEmpty &&
+        _gstin.text.trim().length != 15) {
+      _showMessage('GSTIN must contain 15 characters.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(storeProfileRepositoryProvider)
+          .save(
+            storeId,
+            StoreProfileDraft(
+              name: name,
+              gstMode: _gstMode,
+              gstin: _gstMode == 'gst' ? _gstin.text : null,
+              paperWidthMm: _paperWidth,
+              receiptFooter: _footer.text,
+              invoicePrefix: prefix,
+              taxPriceMode: _taxPriceMode,
+              printerUrl: _selectedPrinterUrl,
+              autoPrint: _autoPrint,
+              receiptCopies: _receiptCopies,
+            ),
+          );
+      ref.invalidate(storeProfileProvider(storeId));
+      if (mounted) _showMessage('Store settings saved.');
+    } catch (error) {
+      if (mounted) _showMessage('Could not save settings: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}

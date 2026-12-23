@@ -1,0 +1,835 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/database/database_provider.dart';
+import '../../../app/widgets/app_screen_header.dart';
+import '../data/product_providers.dart';
+import '../data/product_repository.dart';
+
+class ProductsScreen extends ConsumerStatefulWidget {
+  const ProductsScreen({super.key});
+
+  @override
+  ConsumerState<ProductsScreen> createState() => _ProductsScreenState();
+}
+
+class _ProductsScreenState extends ConsumerState<ProductsScreen> {
+  final _searchController = TextEditingController();
+  String _search = '';
+  static final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final storeId = ref.watch(storeBootstrapProvider).asData?.value;
+    if (storeId == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final products = ref.watch(
+      productCatalogProvider((storeId: storeId, search: _search)),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppScreenHeader(
+            title: 'Products',
+            subtitle: 'Manage items, barcodes, and selling prices.',
+            icon: Icons.inventory_2_outlined,
+            trailing: FilledButton.icon(
+              onPressed: () => _editProduct(storeId),
+              icon: const Icon(Icons.add),
+              label: const Text('Add product'),
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: 440,
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _search = value),
+              decoration: InputDecoration(
+                hintText: 'Search name, SKU, or barcode',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _search.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _search = '');
+                        },
+                        icon: const Icon(Icons.close),
+                      ),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: products.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) =>
+                  _ErrorPanel(message: 'Could not load products: $error'),
+              data: (items) => items.isEmpty
+                  ? _EmptyProducts(
+                      searching: _search.isNotEmpty,
+                      onAdd: () => _editProduct(storeId),
+                    )
+                  : _ProductTable(
+                      items: items,
+                      money: _money,
+                      onEdit: (item) => _editProduct(storeId, item),
+                      onDeactivate: (item) => _deactivate(storeId, item),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editProduct(String storeId, [ProductCatalogEntry? item]) async {
+    final draft = await showDialog<ProductDraft>(
+      context: context,
+      useRootNavigator: false,
+      builder: (_) => ProductEditorDialog(item: item),
+    );
+    if (draft == null || !mounted) return;
+    try {
+      await ref.read(productRepositoryProvider).save(storeId, draft);
+      if (mounted) {
+        _showMessage(item == null ? 'Product added.' : 'Product updated.');
+      }
+    } catch (error) {
+      if (mounted) _showMessage('Could not save product: $error');
+    }
+  }
+
+  Future<void> _deactivate(String storeId, ProductCatalogEntry item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Deactivate product?'),
+        content: Text(
+          '${item.product.name} will stop appearing in product search and checkout.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Deactivate'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref
+          .read(productRepositoryProvider)
+          .deactivate(storeId, item.product);
+      if (mounted) _showMessage('Product deactivated.');
+    } catch (error) {
+      if (mounted) _showMessage('Could not deactivate product: $error');
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _ProductTable extends StatelessWidget {
+  const _ProductTable({
+    required this.items,
+    required this.money,
+    required this.onEdit,
+    required this.onDeactivate,
+  });
+
+  final List<ProductCatalogEntry> items;
+  final NumberFormat money;
+  final ValueChanged<ProductCatalogEntry> onEdit;
+  final ValueChanged<ProductCatalogEntry> onDeactivate;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: SingleChildScrollView(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          columns: const [
+            DataColumn(label: Text('PRODUCT')),
+            DataColumn(label: Text('BARCODE / SKU')),
+            DataColumn(label: Text('UNIT')),
+            DataColumn(label: Text('IN STOCK'), numeric: true),
+            DataColumn(label: Text('SELLING PRICE'), numeric: true),
+            DataColumn(label: Text('GST'), numeric: true),
+            DataColumn(label: Text('')),
+          ],
+          rows: [
+            for (final item in items)
+              DataRow(
+                cells: [
+                  DataCell(
+                    SizedBox(
+                      width: 220,
+                      child: Hero(
+                        tag: 'storeox.product.${item.product.id}',
+                        child: Material(
+                          color: Colors.transparent,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item.product.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  DataCell(Text(item.barcode ?? item.product.sku ?? '—')),
+                  DataCell(Text(item.product.unitCode)),
+                  DataCell(
+                    Text(
+                      _formatQuantity(
+                        item.stockBaseUnits,
+                        item.product.quantityScale,
+                      ),
+                    ),
+                  ),
+                  DataCell(
+                    Text(money.format(item.product.sellingPricePaise / 100)),
+                  ),
+                  DataCell(
+                    Text(
+                      item.product.gstRateBps == null
+                          ? '—'
+                          : '${_formatRate(item.product.gstRateBps!)}%',
+                    ),
+                  ),
+                  DataCell(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit product',
+                          onPressed: () => onEdit(item),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Deactivate product',
+                          onPressed: () => onDeactivate(item),
+                          icon: const Icon(Icons.archive_outlined),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  static String _formatQuantity(int baseUnits, int scale) {
+    if (scale == 1) return '$baseUnits';
+    final value = baseUnits / scale;
+    return value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  static String _formatRate(int bps) =>
+      (bps / 100).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+}
+
+class _EmptyProducts extends StatelessWidget {
+  const _EmptyProducts({required this.searching, required this.onAdd});
+  final bool searching;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          searching ? Icons.search_off : Icons.inventory_2_outlined,
+          size: 48,
+          color: Colors.grey,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          searching ? 'No matching products' : 'Your catalogue is empty',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          searching
+              ? 'Try another name, SKU, or barcode.'
+              : 'Add your first product to start building the catalogue.',
+        ),
+        if (!searching) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add),
+            label: const Text('Add product'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _ErrorPanel extends StatelessWidget {
+  const _ErrorPanel({required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) =>
+      Center(child: Text(message, textAlign: TextAlign.center));
+}
+
+class _EditorSection extends StatelessWidget {
+  const _EditorSection({
+    required this.icon,
+    required this.title,
+    required this.helper,
+    required this.child,
+  });
+  final IconData icon;
+  final String title;
+  final String helper;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: const Color(0xFFE6EAF0)),
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                icon,
+                size: 17,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Text(
+          helper,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Colors.black54),
+        ),
+        const SizedBox(height: 15),
+        child,
+      ],
+    ),
+  );
+}
+
+class ProductEditorDialog extends StatefulWidget {
+  const ProductEditorDialog({super.key, this.item});
+  final ProductCatalogEntry? item;
+
+  @override
+  State<ProductEditorDialog> createState() => _ProductEditorDialogState();
+}
+
+class _ProductEditorDialogState extends State<ProductEditorDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _sku;
+  late final TextEditingController _barcode;
+  late final TextEditingController _price;
+  late final TextEditingController _cost;
+  late final TextEditingController _gst;
+  late final TextEditingController _stock;
+  String _unit = 'piece';
+  String? _formError;
+
+  static const _units = <String, int>{
+    'piece': 1,
+    'kg': 1000,
+    'g': 1,
+    'litre': 1000,
+    'ml': 1,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    final product = widget.item?.product;
+    _name = TextEditingController(text: product?.name ?? '');
+    _sku = TextEditingController(text: product?.sku ?? '');
+    _barcode = TextEditingController(text: widget.item?.barcode ?? '');
+    _price = TextEditingController(
+      text: product == null ? '' : _formatPaise(product.sellingPricePaise),
+    );
+    _cost = TextEditingController(
+      text: product?.costPricePaise == null
+          ? ''
+          : _formatPaise(product!.costPricePaise!),
+    );
+    _gst = TextEditingController(
+      text: product?.gstRateBps == null
+          ? ''
+          : (product!.gstRateBps! / 100).toString(),
+    );
+    _stock = TextEditingController();
+    _unit = product?.unitCode ?? 'piece';
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _sku.dispose();
+    _barcode.dispose();
+    _price.dispose();
+    _cost.dispose();
+    _gst.dispose();
+    _stock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(24),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: 700,
+        maxHeight: MediaQuery.sizeOf(context).height * .88,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 22, 18, 18),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    widget.item == null
+                        ? Icons.add_box_outlined
+                        : Icons.edit_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.item == null ? 'Add a product' : 'Edit product',
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        widget.item == null
+                            ? 'Add the details you need for checkout and stock.'
+                            : 'Update the catalogue details for this item.',
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                children: [
+                  _EditorSection(
+                    icon: Icons.inventory_2_outlined,
+                    title: 'Product details',
+                    helper: 'Create one entry for each pack size, such as rice 1 kg and rice 5 kg.',
+                    child: Column(
+                      children: [
+                        _field(
+                          _name,
+                          'Product name',
+                          required: true,
+                          autofocus: true,
+                        ),
+                        const SizedBox(height: 14),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final vertical = constraints.maxWidth < 480;
+                            final sku = _field(_sku, 'SKU (optional)');
+                            final barcode = _field(
+                              _barcode,
+                              'Barcode (optional)',
+                              suffixIcon: const Icon(
+                                Icons.qr_code_scanner_outlined,
+                              ),
+                            );
+                            return vertical
+                                ? Column(
+                                    children: [
+                                      sku,
+                                      const SizedBox(height: 12),
+                                      barcode,
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(child: sku),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: barcode),
+                                    ],
+                                  );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _EditorSection(
+                    icon: Icons.sell_outlined,
+                    title: 'Price and tax',
+                    helper: 'Enter the price for one selected selling unit.',
+                    child: Column(
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final vertical = constraints.maxWidth < 480;
+                            final unit = DropdownButtonFormField<String>(
+                              initialValue: _units.containsKey(_unit)
+                                  ? _unit
+                                  : 'piece',
+                              decoration: const InputDecoration(
+                                labelText: 'Selling unit',
+                              ),
+                              items: [
+                                for (final unit in _units.keys)
+                                  DropdownMenuItem(
+                                    value: unit,
+                                    child: Text(unit),
+                                  ),
+                              ],
+                              onChanged: (value) =>
+                                  setState(() => _unit = value ?? 'piece'),
+                            );
+                            final price = _field(
+                              _price,
+                              'Selling price (₹)',
+                              required: true,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              prefixText: '₹ ',
+                            );
+                            return vertical
+                                ? Column(
+                                    children: [
+                                      unit,
+                                      const SizedBox(height: 12),
+                                      price,
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(child: unit),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: price),
+                                    ],
+                                  );
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final vertical = constraints.maxWidth < 480;
+                            final cost = _field(
+                              _cost,
+                              'Cost price (₹, optional)',
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              prefixText: '₹ ',
+                            );
+                            final gst = _field(
+                              _gst,
+                              'GST rate % (optional)',
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              suffixText: '%',
+                            );
+                            return vertical
+                                ? Column(
+                                    children: [
+                                      cost,
+                                      const SizedBox(height: 12),
+                                      gst,
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(child: cost),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: gst),
+                                    ],
+                                  );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (widget.item == null) ...[
+                    const SizedBox(height: 14),
+                    _EditorSection(
+                      icon: Icons.inventory_outlined,
+                      title: 'Opening stock',
+                      helper: 'Optional. You can update stock later from Inventory.',
+                      child: _field(
+                        _stock,
+                        'Quantity in $_unit',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_formError != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _formError!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 18),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 10),
+                FilledButton.icon(
+                  onPressed: _save,
+                  icon: const Icon(Icons.check, size: 18),
+                  label: Text(
+                    widget.item == null ? 'Save product' : 'Save changes',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool required = false,
+    bool autofocus = false,
+    TextInputType? keyboardType,
+    Widget? suffixIcon,
+    String? prefixText,
+    String? suffixText,
+  }) => TextFormField(
+    controller: controller,
+    autofocus: autofocus,
+    keyboardType: keyboardType,
+    decoration: InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+      prefixText: prefixText,
+      suffixText: suffixText,
+      suffixIcon: suffixIcon,
+    ),
+    validator: required
+        ? (value) => value == null || value.trim().isEmpty ? 'Required' : null
+        : null,
+  );
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    try {
+      final price = _parsePaise(_price.text, required: true)!;
+      final cost = _parsePaise(_cost.text);
+      final gst = _parseBasisPoints(_gst.text);
+      if (gst != null && (gst < 0 || gst > 10000)) {
+        throw const FormatException('GST rate must be between 0% and 100%.');
+      }
+      final scale = _units[_unit]!;
+      final stock = widget.item == null
+          ? _parseQuantity(_stock.text, scale)
+          : 0;
+      Navigator.pop(
+        context,
+        ProductDraft(
+          id: widget.item?.product.id,
+          name: _name.text.trim(),
+          sku: _sku.text,
+          barcode: _barcode.text,
+          unitCode: _unit,
+          quantityScale: scale,
+          sellingPricePaise: price,
+          costPricePaise: cost,
+          gstRateBps: gst,
+          initialStockBaseUnits: stock,
+        ),
+      );
+    } on FormatException catch (error) {
+      setState(() => _formError = error.message);
+    }
+  }
+
+  static int? _parsePaise(String raw, {bool required = false}) {
+    final value = raw.trim();
+    if (value.isEmpty) {
+      if (required) throw const FormatException('Enter a selling price.');
+      return null;
+    }
+    final match = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$').firstMatch(value);
+    if (match == null) {
+      throw const FormatException(
+        'Use a non-negative amount with up to two decimal places.',
+      );
+    }
+    final whole = int.parse(match.group(1)!);
+    final fraction = (match.group(2) ?? '').padRight(2, '0');
+    return whole * 100 + (fraction.isEmpty ? 0 : int.parse(fraction));
+  }
+
+  static int? _parseBasisPoints(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return null;
+    final match = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$').firstMatch(value);
+    if (match == null) {
+      throw const FormatException(
+        'Enter a GST rate with up to two decimal places.',
+      );
+    }
+    return int.parse(match.group(1)!) * 100 +
+        int.parse((match.group(2) ?? '').padRight(2, '0'));
+  }
+
+  static int _parseQuantity(String raw, int scale) {
+    final value = raw.trim();
+    if (value.isEmpty) return 0;
+    final match = RegExp(r'^(\d+)(?:\.(\d{1,3}))?$').firstMatch(value);
+    if (match == null) {
+      throw const FormatException('Enter a valid non-negative stock quantity.');
+    }
+    final whole = int.parse(match.group(1)!);
+    final fractionText = match.group(2) ?? '';
+    final denominator = fractionText.isEmpty
+        ? 1
+        : _powerOfTen(fractionText.length);
+    final fractionalBase = fractionText.isEmpty
+        ? 0
+        : int.parse(fractionText) * scale;
+    if (fractionalBase % denominator != 0) {
+      throw FormatException(
+        '${_unitLabel(scale)} stock cannot be entered at that precision.',
+      );
+    }
+    return whole * scale + fractionalBase ~/ denominator;
+  }
+
+  static String _unitLabel(int scale) => scale == 1 ? 'Piece' : 'Unit';
+  static int _powerOfTen(int exponent) => exponent == 1
+      ? 10
+      : exponent == 2
+      ? 100
+      : 1000;
+  static String _formatPaise(int paise) =>
+      '${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}';
+}

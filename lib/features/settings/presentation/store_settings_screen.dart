@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -49,6 +50,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late final TextEditingController _footer;
   late final TextEditingController _prefix;
   late final TextEditingController _iconPath;
+  late String _iconData;
   String _selectedPrinterUrl = '';
   List<Printer> _printers = const [];
   bool _loadingPrinters = true;
@@ -73,6 +75,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _footer = TextEditingController(text: widget.profile.receiptFooter);
     _prefix = TextEditingController(text: widget.profile.invoicePrefix);
     _iconPath = TextEditingController(text: widget.profile.receiptIconPath);
+    _iconData = widget.profile.receiptIconData;
     _selectedPrinterUrl = widget.profile.printerUrl;
     _loadPrinters();
     _gstMode = widget.profile.gstMode;
@@ -249,7 +252,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                           const SizedBox(width: 8),
                           IconButton(
                             tooltip: 'Remove shop icon',
-                            onPressed: () => setState(_iconPath.clear),
+                            onPressed: () => setState(() {
+                              _iconPath.clear();
+                              _iconData = '';
+                            }),
                             icon: const Icon(Icons.delete_outline),
                           ),
                         ],
@@ -552,7 +558,13 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         p.join(iconDirectory.path, 'receipt-icon$extension'),
       );
       await File(file.path).copy(destination.path);
-      if (mounted) setState(() => _iconPath.text = destination.path);
+      final imageData = base64Encode(await file.readAsBytes());
+      if (mounted) {
+        setState(() {
+          _iconPath.text = destination.path;
+          _iconData = imageData;
+        });
+      }
     } catch (error) {
       if (mounted) _showMessage('Could not add shop icon: $error');
     }
@@ -590,6 +602,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               autoPrint: _autoPrint,
               receiptCopies: _receiptCopies,
               receiptIconPath: _iconPath.text,
+              receiptIconData: _iconData,
               showGstinOnReceipt: _showGstin,
               showInvoiceDateOnReceipt: _showInvoiceDate,
               showPaymentOnReceipt: _showPayment,

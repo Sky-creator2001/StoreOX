@@ -30,6 +30,7 @@ class ReceiptPrintService {
       ),
     );
     final pageFormat = _pageFormat(paperWidthMm, 155);
+    final paper = await _printerPaper(printer, paperWidthMm);
     final document = pw.Document();
     for (var copy = 0; copy < copies.clamp(1, 3); copy++) {
       document.addPage(
@@ -84,6 +85,7 @@ class ReceiptPrintService {
       printer: printer,
       name: 'StoreOX printer test',
       format: pageFormat,
+      paper: paper,
       onLayout: (_) async => document.save(),
     );
   }
@@ -134,8 +136,16 @@ class ReceiptPrintService {
       'Thank you for shopping with us!',
     );
     final iconPath = readText('receipt.icon_path', '');
+    final iconData = readText('receipt.icon_data', '');
     pw.MemoryImage? shopIcon;
-    if (iconPath.isNotEmpty) {
+    if (iconData.isNotEmpty) {
+      try {
+        shopIcon = pw.MemoryImage(base64Decode(iconData));
+      } on FormatException {
+        shopIcon = null;
+      }
+    }
+    if (shopIcon == null && iconPath.isNotEmpty) {
       try {
         final imageFile = File(iconPath);
         if (await imageFile.exists()) {
@@ -163,6 +173,7 @@ class ReceiptPrintService {
         lines.length * 16 +
         (footer.length / 24).ceil() * 5;
     final pageFormat = _pageFormat(paperWidthMm, estimatedHeightMm.toDouble());
+    final paper = await _printerPaper(printer, paperWidthMm);
     final document = pw.Document();
     for (var copy = 0; copy < copies.clamp(1, 3); copy++) {
       document.addPage(
@@ -198,6 +209,7 @@ class ReceiptPrintService {
       printer: printer,
       name: 'StoreOX ${sale.invoiceNumber}',
       format: pageFormat,
+      paper: paper,
       onLayout: (_) async => document.save(),
     );
   }
@@ -364,6 +376,25 @@ class ReceiptPrintService {
       marginTop: 3 * PdfPageFormat.mm,
       marginBottom: 3 * PdfPageFormat.mm,
     );
+  }
+
+  Future<PrinterPaper?> _printerPaper(Printer printer, int widthMm) async {
+    try {
+      if (!(await Printing.info()).canListPaperSizes) return null;
+      final targetWidth = (widthMm == 58 ? 58 : 80) * PdfPageFormat.mm;
+      final papers = await Printing.listPaperSizes(printer);
+      final matching = papers
+          .where(
+            (paper) =>
+                (paper.width - targetWidth).abs() <= 4 * PdfPageFormat.mm,
+          )
+          .toList();
+      if (matching.isEmpty) return null;
+      matching.sort((a, b) => b.height.compareTo(a.height));
+      return matching.first;
+    } catch (_) {
+      return null;
+    }
   }
 
   String _quantity(int baseUnits, String unit) {

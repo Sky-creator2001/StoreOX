@@ -109,15 +109,6 @@ class ReceiptPrintService {
       _database.salePayments,
     )..where((row) => row.saleId.equals(saleId))).get();
     final snapshot = _decodeMap(sale.shopSnapshotJson);
-    final aventechLogoData = await rootBundle.load(
-      'assets/brand/aventech-logo.png',
-    );
-    final aventechLogo = pw.MemoryImage(
-      aventechLogoData.buffer.asUint8List(
-        aventechLogoData.offsetInBytes,
-        aventechLogoData.lengthInBytes,
-      ),
-    );
     final settingRows = await (_database.select(
       _database.storeSettings,
     )..where((row) => row.storeId.equals(sale.storeId))).get();
@@ -195,7 +186,6 @@ class ReceiptPrintService {
           changePaise: changePaise,
           footer: footer,
           shopIcon: shopIcon,
-          aventechLogo: aventechLogo,
           showGstin: readBool('receipt.show_gstin', true),
           showInvoiceDate: readBool('receipt.show_invoice_date', true),
           showPayment: readBool('receipt.show_payment', true),
@@ -230,7 +220,6 @@ class ReceiptPrintService {
     required int changePaise,
     required String footer,
     required pw.MemoryImage? shopIcon,
-    required pw.MemoryImage aventechLogo,
     required bool showGstin,
     required bool showInvoiceDate,
     required bool showPayment,
@@ -239,20 +228,8 @@ class ReceiptPrintService {
   }) => pw.Page(
     pageFormat: pageFormat,
     build: (_) => pw.Column(
-      crossAxisAlignment: headerAlignment == 'left'
-          ? pw.CrossAxisAlignment.start
-          : headerAlignment == 'right'
-          ? pw.CrossAxisAlignment.end
-          : pw.CrossAxisAlignment.stretch,
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        pw.Center(
-          child: pw.Image(
-            aventechLogo,
-            width: 38 * PdfPageFormat.mm,
-            height: 38 * PdfPageFormat.mm,
-            fit: pw.BoxFit.contain,
-          ),
-        ),
         if (shopIcon != null)
           pw.Center(
             child: pw.Image(

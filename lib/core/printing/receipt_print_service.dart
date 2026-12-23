@@ -38,6 +38,8 @@ class ReceiptPrintService {
           build: (_) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
+              pw.Image(aventechLogo, width: 30, height: 30),
+              pw.SizedBox(height: 4),
               pw.Text(
                 'StoreOX',
                 style: pw.TextStyle(
@@ -45,8 +47,7 @@ class ReceiptPrintService {
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              pw.SizedBox(height: 5),
-              pw.Image(aventechLogo, width: 20, height: 20),
+              pw.SizedBox(height: 2),
               pw.Text(
                 'Powered by Aventech',
                 style: const pw.TextStyle(fontSize: 8),
@@ -103,6 +104,15 @@ class ReceiptPrintService {
       _database.salePayments,
     )..where((row) => row.saleId.equals(saleId))).get();
     final snapshot = _decodeMap(sale.shopSnapshotJson);
+    final aventechLogoData = await rootBundle.load(
+      'assets/brand/aventech-logo.png',
+    );
+    final aventechLogo = pw.MemoryImage(
+      aventechLogoData.buffer.asUint8List(
+        aventechLogoData.offsetInBytes,
+        aventechLogoData.lengthInBytes,
+      ),
+    );
     final settingRows = await (_database.select(
       _database.storeSettings,
     )..where((row) => row.storeId.equals(sale.storeId))).get();
@@ -152,7 +162,10 @@ class ReceiptPrintService {
         )
         .toList(growable: false);
     final estimatedHeightMm =
-        105 + lines.length * 16 + (footer.length / 24).ceil() * 5;
+        118 +
+        (shopIcon == null ? 0 : 25) +
+        lines.length * 16 +
+        (footer.length / 24).ceil() * 5;
     final pageFormat = _pageFormat(paperWidthMm, estimatedHeightMm.toDouble());
     final document = pw.Document();
     for (var copy = 0; copy < copies.clamp(1, 3); copy++) {
@@ -177,6 +190,7 @@ class ReceiptPrintService {
           changePaise: changePaise,
           footer: footer,
           shopIcon: shopIcon,
+          aventechLogo: aventechLogo,
           showGstin: readBool('receipt.show_gstin', true),
           showInvoiceDate: readBool('receipt.show_invoice_date', true),
           showPayment: readBool('receipt.show_payment', true),
@@ -210,6 +224,7 @@ class ReceiptPrintService {
     required int changePaise,
     required String footer,
     required pw.MemoryImage? shopIcon,
+    required pw.MemoryImage aventechLogo,
     required bool showGstin,
     required bool showInvoiceDate,
     required bool showPayment,
@@ -223,12 +238,13 @@ class ReceiptPrintService {
           ? pw.CrossAxisAlignment.end
           : pw.CrossAxisAlignment.stretch,
       children: [
+        pw.Center(child: pw.Image(aventechLogo, width: 30, height: 30)),
         if (shopIcon != null)
           pw.Center(
             child: pw.Image(
               shopIcon,
-              width: 48,
-              height: 48,
+              width: 72,
+              height: 72,
               fit: pw.BoxFit.contain,
             ),
           ),
@@ -236,6 +252,11 @@ class ReceiptPrintService {
           storeName,
           textAlign: _pdfAlignment(headerAlignment),
           style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+        ),
+        pw.Text(
+          'Powered by Aventech',
+          textAlign: _pdfAlignment(headerAlignment),
+          style: const pw.TextStyle(fontSize: 7),
         ),
         if (showGstin && gstin.isNotEmpty)
           pw.Padding(

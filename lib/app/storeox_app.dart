@@ -172,13 +172,28 @@ class _StoreShell extends StatelessWidget {
             onDestinationSelected: (index) => context.go(_items[index].path),
             leading: const Padding(
               padding: EdgeInsets.fromLTRB(16, 20, 16, 28),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.storefront, color: StoreOxTheme.accent),
-                  SizedBox(width: 10),
-                  Text(
-                    'StoreOX',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  Row(
+                    children: [
+                      Icon(Icons.storefront, color: StoreOxTheme.accent),
+                      SizedBox(width: 10),
+                      Text(
+                        'StoreOX',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(left: 34, top: 2),
+                    child: Text(
+                      'Powered by Aventech',
+                      style: TextStyle(fontSize: 10, color: Colors.black54),
+                    ),
                   ),
                 ],
               ),

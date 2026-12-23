@@ -142,6 +142,14 @@ class _BrandPanel extends StatelessWidget {
             letterSpacing: -.7,
           ),
         ),
+        const SizedBox(height: 3),
+        Text(
+          'Powered by Aventech',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Colors.white.withValues(alpha: .82),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
         const SizedBox(height: 8),
         Text(
           'Your store, ready for the day.',

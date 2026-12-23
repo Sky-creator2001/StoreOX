@@ -22,6 +22,7 @@ class StoreProfile {
     required this.showGstinOnReceipt,
     required this.showInvoiceDateOnReceipt,
     required this.showPaymentOnReceipt,
+    required this.showPoweredByOnReceipt,
     required this.receiptHeaderAlignment,
   });
 
@@ -40,6 +41,7 @@ class StoreProfile {
   final bool showGstinOnReceipt;
   final bool showInvoiceDateOnReceipt;
   final bool showPaymentOnReceipt;
+  final bool showPoweredByOnReceipt;
   final String receiptHeaderAlignment;
 }
 
@@ -59,6 +61,7 @@ class StoreProfileDraft {
     required this.showGstinOnReceipt,
     required this.showInvoiceDateOnReceipt,
     required this.showPaymentOnReceipt,
+    required this.showPoweredByOnReceipt,
     required this.receiptHeaderAlignment,
   });
 
@@ -76,6 +79,7 @@ class StoreProfileDraft {
   final bool showGstinOnReceipt;
   final bool showInvoiceDateOnReceipt;
   final bool showPaymentOnReceipt;
+  final bool showPoweredByOnReceipt;
   final String receiptHeaderAlignment;
 }
 
@@ -149,6 +153,7 @@ class StoreProfileRepository {
       showGstinOnReceipt: readBool('receipt.show_gstin', true),
       showInvoiceDateOnReceipt: readBool('receipt.show_invoice_date', true),
       showPaymentOnReceipt: readBool('receipt.show_payment', true),
+      showPoweredByOnReceipt: readBool('receipt.show_powered_by', true),
       receiptHeaderAlignment: readText('receipt.header_alignment', 'center'),
     );
   }
@@ -182,6 +187,7 @@ class StoreProfileRepository {
         'receipt.show_gstin': draft.showGstinOnReceipt,
         'receipt.show_invoice_date': draft.showInvoiceDateOnReceipt,
         'receipt.show_payment': draft.showPaymentOnReceipt,
+        'receipt.show_powered_by': draft.showPoweredByOnReceipt,
         'receipt.header_alignment': draft.receiptHeaderAlignment,
       };
       for (final entry in settings.entries) {

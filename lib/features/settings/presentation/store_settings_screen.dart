@@ -60,6 +60,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late bool _showGstin;
   late bool _showInvoiceDate;
   late bool _showPayment;
+  late bool _showPoweredBy;
   late String _headerAlignment;
   bool _saving = false;
 
@@ -81,6 +82,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _showGstin = widget.profile.showGstinOnReceipt;
     _showInvoiceDate = widget.profile.showInvoiceDateOnReceipt;
     _showPayment = widget.profile.showPaymentOnReceipt;
+    _showPoweredBy = widget.profile.showPoweredByOnReceipt;
     _headerAlignment = widget.profile.receiptHeaderAlignment;
   }
 
@@ -288,6 +290,13 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     title: const Text('Show payment details'),
                     value: _showPayment,
                     onChanged: (value) => setState(() => _showPayment = value),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show “Powered by Aventech” on bills'),
+                    value: _showPoweredBy,
+                    onChanged: (value) =>
+                        setState(() => _showPoweredBy = value),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -566,6 +575,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               showGstinOnReceipt: _showGstin,
               showInvoiceDateOnReceipt: _showInvoiceDate,
               showPaymentOnReceipt: _showPayment,
+              showPoweredByOnReceipt: _showPoweredBy,
               receiptHeaderAlignment: _headerAlignment,
             ),
           );

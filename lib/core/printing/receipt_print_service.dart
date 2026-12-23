@@ -199,6 +199,7 @@ class ReceiptPrintService {
           showGstin: readBool('receipt.show_gstin', true),
           showInvoiceDate: readBool('receipt.show_invoice_date', true),
           showPayment: readBool('receipt.show_payment', true),
+          showPoweredBy: readBool('receipt.show_powered_by', true),
           headerAlignment: readText('receipt.header_alignment', 'center'),
         ),
       );
@@ -233,6 +234,7 @@ class ReceiptPrintService {
     required bool showGstin,
     required bool showInvoiceDate,
     required bool showPayment,
+    required bool showPoweredBy,
     required String headerAlignment,
   }) => pw.Page(
     pageFormat: pageFormat,
@@ -264,11 +266,6 @@ class ReceiptPrintService {
           storeName,
           textAlign: _pdfAlignment(headerAlignment),
           style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
-        ),
-        pw.Text(
-          'Powered by Aventech',
-          textAlign: _pdfAlignment(headerAlignment),
-          style: const pw.TextStyle(fontSize: 7),
         ),
         if (showGstin && gstin.isNotEmpty)
           pw.Padding(
@@ -355,6 +352,16 @@ class ReceiptPrintService {
           textAlign: pw.TextAlign.center,
           style: const pw.TextStyle(fontSize: 8),
         ),
+        if (showPoweredBy) ...[
+          pw.SizedBox(height: 5),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              'Powered by Aventech',
+              style: const pw.TextStyle(fontSize: 7),
+            ),
+          ),
+        ],
       ],
     ),
   );
@@ -375,7 +382,10 @@ class ReceiptPrintService {
     return PdfPageFormat(
       width,
       heightMm * PdfPageFormat.mm,
-      marginAll: 3 * PdfPageFormat.mm,
+      marginLeft: 5 * PdfPageFormat.mm,
+      marginRight: 5 * PdfPageFormat.mm,
+      marginTop: 3 * PdfPageFormat.mm,
+      marginBottom: 3 * PdfPageFormat.mm,
     );
   }
 

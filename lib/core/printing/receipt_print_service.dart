@@ -48,26 +48,30 @@ class ReceiptPrintService {
               pw.SizedBox(height: 2),
               pw.Text(
                 'Powered by Aventech',
-                style: const pw.TextStyle(fontSize: 8),
+                style: const pw.TextStyle(fontSize: 9),
               ),
               pw.SizedBox(height: 8),
               pw.Text(
                 'USB PRINTER TEST',
                 style: pw.TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              pw.Divider(),
+              _dottedLine(),
               pw.Text(
                 '58 / 80 mm receipt alignment check',
                 textAlign: pw.TextAlign.center,
+                style: const pw.TextStyle(fontSize: 10),
               ),
               pw.SizedBox(height: 10),
-              pw.Text('If this text is readable, the printer is ready.'),
+              pw.Text(
+                'If this text is readable, the printer is ready.',
+                style: const pw.TextStyle(fontSize: 10),
+              ),
               pw.SizedBox(height: 18),
-              pw.Text('--------------------------------'),
-              pw.Text('StoreOX POS'),
+              _dottedLine(),
+              pw.Text('StoreOX POS', style: const pw.TextStyle(fontSize: 10)),
             ],
           ),
         ),
@@ -250,7 +254,7 @@ class ReceiptPrintService {
         pw.Text(
           storeName,
           textAlign: _pdfAlignment(headerAlignment),
-          style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
+          style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
         ),
         if (showGstin && gstin.isNotEmpty)
           pw.Padding(
@@ -258,23 +262,26 @@ class ReceiptPrintService {
             child: pw.Text(
               'GSTIN $gstin',
               textAlign: _pdfAlignment(headerAlignment),
-              style: const pw.TextStyle(fontSize: 8),
+              style: const pw.TextStyle(fontSize: 9),
             ),
           ),
         pw.SizedBox(height: 8),
-        pw.Divider(),
-        pw.Text('Bill: $invoiceNumber', style: const pw.TextStyle(fontSize: 9)),
+        _dottedLine(),
+        pw.Text(
+          'Bill: $invoiceNumber',
+          style: const pw.TextStyle(fontSize: 10),
+        ),
         if (showInvoiceDate)
           pw.Text(
             'Date: ${_formatDate(date)}',
-            style: const pw.TextStyle(fontSize: 9),
+            style: const pw.TextStyle(fontSize: 10),
           ),
         pw.SizedBox(height: 7),
-        pw.Divider(),
+        _dottedLine(),
         for (final line in lines) ...[
           pw.Text(
             line.name,
-            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
           ),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -282,18 +289,18 @@ class ReceiptPrintService {
               pw.Expanded(
                 child: pw.Text(
                   '${line.quantity} ${line.unit} × ${_money(line.unitPricePaise)}',
-                  style: const pw.TextStyle(fontSize: 8),
+                  style: const pw.TextStyle(fontSize: 9),
                 ),
               ),
               pw.Text(
                 _money(line.totalPaise),
-                style: const pw.TextStyle(fontSize: 8),
+                style: const pw.TextStyle(fontSize: 9),
               ),
             ],
           ),
           pw.SizedBox(height: 4),
         ],
-        pw.Divider(),
+        _dottedLine(),
         _receiptRow('Subtotal', subtotalPaise),
         if (cgstPaise + sgstPaise > 0) ...[
           _receiptRow('Taxable value', taxablePaise),
@@ -306,19 +313,19 @@ class ReceiptPrintService {
           children: [
             pw.Text(
               'TOTAL',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
             ),
             pw.Text(
               _money(totalPaise),
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
             ),
           ],
         ),
-        pw.Divider(),
+        _dottedLine(),
         if (showPayment)
           pw.Text(
             'Payment: $paymentMethod',
-            style: const pw.TextStyle(fontSize: 9),
+            style: const pw.TextStyle(fontSize: 10),
           ),
         if (showPayment &&
             paymentMethod == 'UPI' &&
@@ -326,7 +333,7 @@ class ReceiptPrintService {
             upiReference.isNotEmpty)
           pw.Text(
             'UPI ref: $upiReference',
-            style: const pw.TextStyle(fontSize: 8),
+            style: const pw.TextStyle(fontSize: 9),
           ),
         if (showPayment && cashTenderedPaise > 0)
           _receiptRow('Cash received', cashTenderedPaise),
@@ -335,7 +342,7 @@ class ReceiptPrintService {
         pw.Text(
           footer,
           textAlign: pw.TextAlign.center,
-          style: const pw.TextStyle(fontSize: 8),
+          style: const pw.TextStyle(fontSize: 9),
         ),
         if (showPoweredBy) ...[
           pw.SizedBox(height: 5),
@@ -343,7 +350,7 @@ class ReceiptPrintService {
             alignment: pw.Alignment.centerRight,
             child: pw.Text(
               'Powered by Aventech',
-              style: const pw.TextStyle(fontSize: 7),
+              style: const pw.TextStyle(fontSize: 8),
             ),
           ),
         ],
@@ -356,9 +363,18 @@ class ReceiptPrintService {
     child: pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
-        pw.Text(label, style: const pw.TextStyle(fontSize: 8)),
-        pw.Text(_money(amountPaise), style: const pw.TextStyle(fontSize: 8)),
+        pw.Text(label, style: const pw.TextStyle(fontSize: 9)),
+        pw.Text(_money(amountPaise), style: const pw.TextStyle(fontSize: 9)),
       ],
+    ),
+  );
+
+  pw.Widget _dottedLine() => pw.Container(
+    height: 2,
+    decoration: const pw.BoxDecoration(
+      border: pw.Border(
+        bottom: pw.BorderSide(width: 0.6, style: pw.BorderStyle.dotted),
+      ),
     ),
   );
 

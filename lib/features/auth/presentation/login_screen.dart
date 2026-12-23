@@ -125,13 +125,21 @@ class _BrandPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 48,
-          height: 48,
+          width: 72,
+          height: 72,
+          padding: const EdgeInsets.all(5),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .16),
-            borderRadius: BorderRadius.circular(15),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(17),
           ),
-          child: const Icon(Icons.storefront_rounded, color: Colors.white),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.asset(
+              'assets/brand/aventech-logo.png',
+              fit: BoxFit.contain,
+              semanticLabel: 'Aventech logo',
+            ),
+          ),
         ),
         const SizedBox(height: 22),
         Text(

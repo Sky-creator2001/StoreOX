@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:printing/printing.dart' show Printer, PrinterPaper, Printing;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -91,6 +92,9 @@ class LabelPrintService {
       for (final label in labels)
         for (var copy = 0; copy < label.quantity; copy++) label,
     ];
+    final unicodeFallback = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
+    );
     final document = pw.Document();
     for (var start = 0; start < labelsToPrint.length; start += columns) {
       final row = labelsToPrint.skip(start).take(columns).toList();
@@ -110,7 +114,7 @@ class LabelPrintService {
                 for (var column = 0; column < columns; column++) ...[
                   if (column > 0) pw.SizedBox(width: gapMm * PdfPageFormat.mm),
                   if (column < row.length)
-                    _label(row[column], widthMm, heightMm)
+                    _label(row[column], widthMm, heightMm, unicodeFallback)
                   else
                     pw.SizedBox(
                       width: widthMm * PdfPageFormat.mm,
@@ -153,7 +157,12 @@ class LabelPrintService {
         marginAll: 0,
       );
 
-  pw.Widget _label(BarcodeLabel label, int widthMm, int heightMm) {
+  pw.Widget _label(
+    BarcodeLabel label,
+    int widthMm,
+    int heightMm,
+    pw.Font unicodeFallback,
+  ) {
     final width = widthMm * PdfPageFormat.mm;
     final height = heightMm * PdfPageFormat.mm;
     final availableHeight = height - 2 * PdfPageFormat.mm;
@@ -175,7 +184,7 @@ class LabelPrintService {
                 overflow: pw.TextOverflow.clip,
                 style: pw.TextStyle(
                   fontSize: availableHeight < 22 ? 7 : 9,
-                  fontFallback: [pw.Font.times()],
+                  fontFallback: [unicodeFallback],
                 ),
               ),
             ),
@@ -197,7 +206,7 @@ class LabelPrintService {
               maxLines: 1,
               style: pw.TextStyle(
                 fontSize: availableHeight < 22 ? 6 : 7,
-                fontFallback: [pw.Font.times()],
+                fontFallback: [unicodeFallback],
               ),
             ),
           ],

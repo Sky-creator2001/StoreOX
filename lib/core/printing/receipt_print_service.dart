@@ -94,32 +94,6 @@ class ReceiptPrintService {
     int cashTenderedPaise = 0,
     int changePaise = 0,
   }) async {
-    final bill = await buildSalePdf(
-      saleId: saleId,
-      paperWidthMm: paperWidthMm,
-      copies: copies,
-      cashTenderedPaise: cashTenderedPaise,
-      changePaise: changePaise,
-    );
-    final paper = await _printerPaper(printer, paperWidthMm);
-    return Printing.directPrintPdf(
-      printer: printer,
-      name: 'StoreOX ${bill.invoiceNumber}',
-      format: bill.format,
-      paper: paper,
-      onLayout: (_) async => bill.bytes,
-    );
-  }
-
-  /// The bill of [saleId] as a PDF, one page per copy.
-  Future<({Uint8List bytes, PdfPageFormat format, String invoiceNumber})>
-  buildSalePdf({
-    required String saleId,
-    required int paperWidthMm,
-    int copies = 1,
-    int cashTenderedPaise = 0,
-    int changePaise = 0,
-  }) async {
     final sale = await (_database.select(
       _database.sales,
     )..where((row) => row.id.equals(saleId))).getSingleOrNull();
@@ -181,41 +155,30 @@ class ReceiptPrintService {
         .map((item) {
           final unitScale = _unitScale(item.unitCodeSnapshot);
           final packSize = item.packQuantityBaseUnitsSnapshot ?? unitScale;
-          final unit = _unitLabel(item.unitCodeSnapshot);
           final quantityLabel = packSize == unitScale
-              ? '${_quantity(item.quantityBaseUnits, item.unitCodeSnapshot)} $unit'
-              : '${item.quantityBaseUnits ~/ packSize} × ${_quantity(packSize, item.unitCodeSnapshot)} $unit';
-          final mrpPaise = item.mrpPaiseSnapshot ?? item.unitPricePaise;
-          // Prices are per pack (or per kg/litre for loose items), so scale
-          // them by the quantity bought, which can be a fraction of a pack.
-          final spAmount = _scaled(
-            item.unitPricePaise,
-            item.quantityBaseUnits,
-            packSize,
-          );
-          final mrpAmount = _scaled(mrpPaise, item.quantityBaseUnits, packSize);
+              ? '${_quantity(item.quantityBaseUnits, item.unitCodeSnapshot)} ${item.unitCodeSnapshot}'
+              : '${item.quantityBaseUnits ~/ packSize} × ${_quantity(packSize, item.unitCodeSnapshot)} ${item.unitCodeSnapshot} pack';
           return _ReceiptLine(
             name: item.productNameSnapshot,
             quantityLabel: quantityLabel,
-            mrpPaise: mrpPaise,
+            mrpPaise: item.mrpPaiseSnapshot ?? item.unitPricePaise,
             unitPricePaise: item.unitPricePaise,
             totalPaise: item.lineTotalPaise,
-            mrpAmountPaise: mrpAmount < spAmount ? spAmount : mrpAmount,
-            discountPaise: mrpAmount > spAmount ? mrpAmount - spAmount : 0,
+            discountPaise:
+                ((item.mrpPaiseSnapshot ?? item.unitPricePaise) -
+                        item.unitPricePaise)
+                    .clamp(0, 1 << 31) *
+                (item.quantityBaseUnits ~/ packSize),
           );
         })
         .toList(growable: false);
-    final fallbackFont = pw.Font.ttf(
-      await rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
-    );
-    // The printed page is exactly as tall as the bill (see _salePage). This
-    // estimate only sizes the job the printer driver is given.
     final estimatedHeightMm =
-        90 +
-        (shopIcon == null ? 0 : 20) +
-        lines.length * 12 +
+        148 +
+        (shopIcon == null ? 0 : 30) +
+        lines.length * 16 +
         (footer.length / 24).ceil() * 5;
     final pageFormat = _pageFormat(paperWidthMm, estimatedHeightMm.toDouble());
+    final paper = await _printerPaper(printer, paperWidthMm);
     final document = pw.Document();
     for (var copy = 0; copy < copies.clamp(1, 3); copy++) {
       document.addPage(
@@ -226,8 +189,10 @@ class ReceiptPrintService {
           invoiceNumber: sale.invoiceNumber,
           date: date,
           lines: lines,
-          compact: paperWidthMm == 58,
-          fallbackFont: fallbackFont,
+          discountPaise: lines.fold<int>(
+            0,
+            (sum, line) => sum + line.discountPaise,
+          ),
           taxablePaise: sale.taxablePaise,
           cgstPaise: sale.cgstPaise,
           sgstPaise: sale.sgstPaise,
@@ -248,10 +213,12 @@ class ReceiptPrintService {
         ),
       );
     }
-    return (
-      bytes: await document.save(),
+    return Printing.directPrintPdf(
+      printer: printer,
+      name: 'StoreOX ${sale.invoiceNumber}',
       format: pageFormat,
-      invoiceNumber: sale.invoiceNumber,
+      paper: paper,
+      onLayout: (_) async => document.save(),
     );
   }
 
@@ -262,6 +229,7 @@ class ReceiptPrintService {
     required String invoiceNumber,
     required DateTime date,
     required List<_ReceiptLine> lines,
+    required int discountPaise,
     required int taxablePaise,
     required int cgstPaise,
     required int sgstPaise,
@@ -277,192 +245,144 @@ class ReceiptPrintService {
     required bool showPayment,
     required bool showPoweredBy,
     required String headerAlignment,
-    required bool compact,
-    required pw.Font fallbackFont,
-  }) {
-    final itemSize = compact ? 8.0 : 9.0;
-    final detailSize = compact ? 7.0 : 8.0;
-    final amountWidth = (compact ? 17 : 20) * PdfPageFormat.mm;
-    final mrpTotal = lines.fold<int>(0, (sum, l) => sum + l.mrpAmountPaise);
-    final discount = lines.fold<int>(0, (sum, l) => sum + l.discountPaise);
-    final hasGst = cgstPaise + sgstPaise > 0;
-    final detail = pw.TextStyle(fontSize: detailSize);
-    final bold = pw.TextStyle(
-      fontSize: itemSize,
-      fontWeight: pw.FontWeight.bold,
-    );
-
-    // Text on the left, then a label right next to its amount, with every
-    // amount right-aligned in one column.
-    pw.Widget amountRow(
-      String label,
-      String amount, {
-      pw.TextStyle? style,
-      String leading = '',
-    }) {
-      final textStyle = style ?? pw.TextStyle(fontSize: itemSize);
-      return pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 1),
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.end,
-          children: [
-            pw.Expanded(child: pw.Text(leading, style: textStyle)),
-            if (label.isNotEmpty)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(left: 4),
-                child: pw.Text(label, style: textStyle),
-              ),
-            pw.SizedBox(
-              width: amountWidth,
-              child: pw.Text(
-                amount,
-                textAlign: pw.TextAlign.right,
-                style: textStyle,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return pw.Page(
-      // Infinite height: the page is exactly as tall as the bill, so no blank
-      // paper is fed after it and long bills are never cut off.
-      pageFormat: pageFormat.copyWith(height: double.infinity),
-      theme: pw.ThemeData.withFont(
-        base: pw.Font.helvetica(),
-        bold: pw.Font.helveticaBold(),
-        fontFallback: [fallbackFont],
-      ),
-      build: (_) => pw.Column(
-        mainAxisSize: pw.MainAxisSize.min,
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          if (shopIcon != null)
-            pw.Center(
-              child: pw.Image(
-                shopIcon,
-                width: 18 * PdfPageFormat.mm,
-                height: 18 * PdfPageFormat.mm,
-                fit: pw.BoxFit.contain,
-              ),
-            ),
-          pw.Text(
-            storeName,
-            textAlign: _pdfAlignment(headerAlignment),
-            style: pw.TextStyle(
-              fontSize: compact ? 14 : 16,
-              fontWeight: pw.FontWeight.bold,
+  }) => pw.Page(
+    pageFormat: pageFormat,
+    build: (_) => pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        if (shopIcon != null)
+          pw.Center(
+            child: pw.Image(
+              shopIcon,
+              width: 30 * PdfPageFormat.mm,
+              height: 30 * PdfPageFormat.mm,
+              fit: pw.BoxFit.contain,
             ),
           ),
-          if (showGstin && gstin.isNotEmpty)
-            pw.Text(
+        pw.Text(
+          storeName,
+          textAlign: _pdfAlignment(headerAlignment),
+          style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+        ),
+        if (showGstin && gstin.isNotEmpty)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 3),
+            child: pw.Text(
               'GSTIN $gstin',
               textAlign: _pdfAlignment(headerAlignment),
-              style: detail,
+              style: const pw.TextStyle(fontSize: 9),
             ),
-          pw.SizedBox(height: 4),
-          _dottedLine(),
-          pw.SizedBox(height: 2),
+          ),
+        pw.SizedBox(height: 8),
+        _dottedLine(),
+        pw.Text(
+          'Bill: $invoiceNumber',
+          style: const pw.TextStyle(fontSize: 10),
+        ),
+        if (showInvoiceDate)
+          pw.Text(
+            'Date: ${_formatDate(date)}',
+            style: const pw.TextStyle(fontSize: 10),
+          ),
+        pw.SizedBox(height: 7),
+        _dottedLine(),
+        for (final line in lines) ...[
+          pw.Text(
+            line.name,
+            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+          ),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('Bill: $invoiceNumber', style: detail),
-              if (showInvoiceDate) pw.Text(_formatDate(date), style: detail),
+              pw.Expanded(
+                child: pw.Text(
+                  'Qty ${line.quantityLabel}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+              pw.Text(
+                _money(line.totalPaise),
+                style: const pw.TextStyle(fontSize: 9),
+              ),
             ],
           ),
-          pw.SizedBox(height: 2),
-          _dottedLine(),
-          pw.SizedBox(height: 3),
-          for (final line in lines) ...[
-            pw.Text(line.name, style: bold),
-            amountRow(
-              '',
-              _money(line.totalPaise),
-              leading: '${line.quantityLabel} @ ${_money(line.unitPricePaise)}',
-            ),
-            if (line.discountPaise > 0)
-              amountRow(
-                'Discount ',
-                _money(line.discountPaise),
-                leading: compact
-                    ? 'MRP ${_shortMoney(line.mrpPaise)}  SP ${_shortMoney(line.unitPricePaise)}'
-                    : 'MRP ${_money(line.mrpPaise)}  SP ${_money(line.unitPricePaise)}',
-                style: detail,
-              ),
-            pw.SizedBox(height: 3),
-          ],
-          _dottedLine(),
-          pw.SizedBox(height: 2),
-          amountRow(
-            'MRP total ',
-            _money(mrpTotal),
-            leading: 'Items: ${lines.length}',
-          ),
-          if (discount > 0) amountRow('Discount ', '-${_money(discount)}'),
-          if (hasGst) ...[
-            amountRow('Taxable value ', _money(taxablePaise), style: detail),
-            amountRow('CGST ', _money(cgstPaise), style: detail),
-            amountRow('SGST ', _money(sgstPaise), style: detail),
-          ],
-          pw.SizedBox(height: 2),
-          amountRow(
-            'TOTAL ',
-            _money(totalPaise),
-            style: pw.TextStyle(
-              fontSize: compact ? 12 : 14,
-              fontWeight: pw.FontWeight.bold,
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 1),
+            child: pw.Text(
+              'MRP ${_money(line.mrpPaise)}   SP ${_money(line.unitPricePaise)}',
+              style: const pw.TextStyle(fontSize: 8),
             ),
           ),
-          if (discount > 0)
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(top: 2),
-              child: pw.Text(
-                'You saved ${_money(discount)} on MRP',
-                textAlign: pw.TextAlign.right,
-                style: bold,
-              ),
-            ),
-          pw.SizedBox(height: 2),
-          _dottedLine(),
-          if (showPayment) ...[
-            pw.SizedBox(height: 2),
-            amountRow(
-              'Paid by $paymentMethod ',
-              _money(totalPaise),
-              style: detail,
-            ),
-            if (paymentMethod == 'UPI' &&
-                upiReference != null &&
-                upiReference.isNotEmpty)
-              pw.Text(
-                'UPI ref: $upiReference',
-                textAlign: pw.TextAlign.right,
-                style: detail,
-              ),
-            if (cashTenderedPaise > 0)
-              amountRow(
-                'Cash received ',
-                _money(cashTenderedPaise),
-                style: detail,
-              ),
-            if (changePaise > 0)
-              amountRow('Change ', _money(changePaise), style: detail),
-          ],
-          pw.SizedBox(height: 6),
-          pw.Text(footer, textAlign: pw.TextAlign.center, style: detail),
-          if (showPoweredBy) ...[
-            pw.SizedBox(height: 3),
-            pw.Text(
-              'Powered by Aventech',
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(fontSize: compact ? 6 : 7),
-            ),
-          ],
+          pw.SizedBox(height: 4),
         ],
-      ),
-    );
-  }
+        _dottedLine(),
+        _receiptRow('Discount', discountPaise),
+        if (cgstPaise + sgstPaise > 0) ...[
+          _receiptRow('Taxable value', taxablePaise),
+          _receiptRow('CGST', cgstPaise),
+          _receiptRow('SGST', sgstPaise),
+        ],
+        pw.SizedBox(height: 4),
+        pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              'TOTAL',
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.Text(
+              _money(totalPaise),
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            ),
+          ],
+        ),
+        _dottedLine(),
+        if (showPayment)
+          pw.Text(
+            'Payment: $paymentMethod',
+            style: const pw.TextStyle(fontSize: 10),
+          ),
+        if (showPayment &&
+            paymentMethod == 'UPI' &&
+            upiReference != null &&
+            upiReference.isNotEmpty)
+          pw.Text(
+            'UPI ref: $upiReference',
+            style: const pw.TextStyle(fontSize: 9),
+          ),
+        if (showPayment && cashTenderedPaise > 0)
+          _receiptRow('Cash received', cashTenderedPaise),
+        if (showPayment && changePaise > 0) _receiptRow('Change', changePaise),
+        pw.SizedBox(height: 10),
+        pw.Text(
+          footer,
+          textAlign: pw.TextAlign.center,
+          style: const pw.TextStyle(fontSize: 9),
+        ),
+        if (showPoweredBy) ...[
+          pw.SizedBox(height: 5),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              'Powered by Aventech',
+              style: const pw.TextStyle(fontSize: 8),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  pw.Widget _receiptRow(String label, int amountPaise) => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(vertical: 2),
+    child: pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      children: [
+        pw.Text(label, style: const pw.TextStyle(fontSize: 9)),
+        pw.Text(_money(amountPaise), style: const pw.TextStyle(fontSize: 9)),
+      ],
+    ),
+  );
 
   pw.Widget _dottedLine() => pw.Container(
     height: 2,
@@ -533,22 +453,7 @@ class ReceiptPrintService {
     _ => pw.TextAlign.center,
   };
 
-  String _money(int paise) => '₹${(paise / 100).toStringAsFixed(2)}';
-
-  /// Like [_money], without paise when the amount is whole rupees, so the
-  /// MRP and SP fit on one line on 58 mm paper.
-  String _shortMoney(int paise) =>
-      paise % 100 == 0 ? '₹${paise ~/ 100}' : _money(paise);
-
-  /// [pricePaise] for [quantityBaseUnits] when the price is per [perBaseUnits].
-  static int _scaled(int pricePaise, int quantityBaseUnits, int perBaseUnits) =>
-      (pricePaise * quantityBaseUnits + perBaseUnits ~/ 2) ~/ perBaseUnits;
-
-  String _unitLabel(String unit) => switch (unit) {
-    'piece' => 'pc',
-    'litre' => 'L',
-    _ => unit,
-  };
+  String _money(int paise) => 'Rs. ${(paise / 100).toStringAsFixed(2)}';
 
   Map<String, Object?> _decodeMap(String source) {
     try {
@@ -596,7 +501,6 @@ class _ReceiptLine {
     required this.mrpPaise,
     required this.unitPricePaise,
     required this.totalPaise,
-    required this.mrpAmountPaise,
     required this.discountPaise,
   });
   final String name;
@@ -604,10 +508,5 @@ class _ReceiptLine {
   final int mrpPaise;
   final int unitPricePaise;
   final int totalPaise;
-
-  /// MRP for the quantity bought.
-  final int mrpAmountPaise;
-
-  /// MRP − SP for the quantity bought.
   final int discountPaise;
 }

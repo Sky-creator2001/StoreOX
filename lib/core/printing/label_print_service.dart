@@ -127,14 +127,16 @@ class LabelPrintService {
     final nameHeight = smallLabel ? 12 : 20;
     const numberCharDots = 8;
     const numberHeight = 12;
-    const top = 12;
-    const bottom = 10;
     const sideMargin = 8;
-    final barHeight =
-        (heightDots - top - nameHeight - 6 - 4 - numberHeight - bottom).clamp(
-          32,
-          400,
-        );
+    const nameGap = 6;
+    const numberGap = 4;
+    // Bars take half the sticker height, so the name, bars and number sit
+    // centered with equal space above and below. The free space also lets the
+    // vertical print offset move the block either way without clipping.
+    final barHeight = (heightDots ~/ 2).clamp(32, 400);
+    final blockHeight =
+        nameHeight + nameGap + barHeight + numberGap + numberHeight;
+    final top = ((heightDots - blockHeight) ~/ 2).clamp(0, heightDots);
 
     final out = StringBuffer()
       ..writeln('SIZE $mediaWidthMm mm,$heightMm mm')
@@ -164,13 +166,13 @@ class LabelPrintService {
           1,
           3,
         );
-        final barY = y0 + nameHeight + 6;
+        final barY = y0 + nameHeight + nameGap;
         final barX = x0 + (labelDots - modules * narrow) ~/ 2;
         out.writeln(
           'BARCODE ${_dot(barX)},${_dot(barY)},"128",$barHeight,0,0,$narrow,$narrow,"${_tsplQuote(data)}"',
         );
 
-        final numberY = barY + barHeight + 4;
+        final numberY = barY + barHeight + numberGap;
         final numberX = x0 + (labelDots - data.length * numberCharDots) ~/ 2;
         out.writeln(
           'TEXT ${_dot(numberX)},${_dot(numberY)},"1",0,1,1,"${_tsplQuote(data)}"',

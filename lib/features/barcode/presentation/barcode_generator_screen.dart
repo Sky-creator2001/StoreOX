@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
@@ -33,6 +35,7 @@ class _BarcodeGeneratorScreenState
   final _search = TextEditingController();
   final _counts = <String, int>{};
   String _term = '';
+  Timer? _searchTimer;
   bool _working = false;
 
   @override
@@ -51,6 +54,7 @@ class _BarcodeGeneratorScreenState
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -109,7 +113,13 @@ class _BarcodeGeneratorScreenState
             width: 440,
             child: TextField(
               controller: _search,
-              onChanged: (value) => setState(() => _term = value),
+              onChanged: (value) {
+                // Search once typing pauses, not on every letter.
+                _searchTimer?.cancel();
+                _searchTimer = Timer(const Duration(milliseconds: 250), () {
+                  if (mounted) setState(() => _term = value);
+                });
+              },
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
                 hintText: 'Search products by name, SKU, or barcode',
@@ -119,6 +129,7 @@ class _BarcodeGeneratorScreenState
                     ? null
                     : IconButton(
                         onPressed: () {
+                          _searchTimer?.cancel();
                           _search.clear();
                           setState(() => _term = '');
                         },
@@ -239,9 +250,12 @@ class _BarcodeGeneratorScreenState
           'The selected label printer is unavailable. Check the USB cable and refresh printer settings.',
         );
       }
-      final allProducts = await ref.read(
-        productCatalogProvider((storeId: storeId, search: '')).future,
-      );
+      // A one-off read of the whole catalogue, straight from the repository:
+      // the catalogue provider for an empty search may not be on screen.
+      final allProducts = await ref
+          .read(productRepositoryProvider)
+          .watchProducts(storeId, '')
+          .first;
       final selected = <BarcodeLabel>[];
       for (final item in allProducts.where(
         (item) => _counts.containsKey(item.product.id),

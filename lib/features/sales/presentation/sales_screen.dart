@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -20,9 +22,11 @@ class SalesScreen extends ConsumerStatefulWidget {
 class _SalesScreenState extends ConsumerState<SalesScreen> {
   final _search = TextEditingController();
   String _term = '';
+  Timer? _searchTimer;
   static final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -57,7 +61,13 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                 width: 360,
                 child: TextField(
                   controller: _search,
-                  onChanged: (value) => setState(() => _term = value),
+                  onChanged: (value) {
+                    // Search once typing pauses, not on every letter.
+                    _searchTimer?.cancel();
+                    _searchTimer = Timer(const Duration(milliseconds: 250), () {
+                      if (mounted) setState(() => _term = value);
+                    });
+                  },
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
                     hintText: 'Search invoice number',
@@ -67,6 +77,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                         ? null
                         : IconButton(
                             onPressed: () {
+                              _searchTimer?.cancel();
                               _search.clear();
                               setState(() => _term = '');
                             },

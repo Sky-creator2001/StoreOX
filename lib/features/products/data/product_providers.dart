@@ -7,21 +7,23 @@ final productRepositoryProvider = Provider<ProductRepository>(
   (ref) => ProductRepository(ref.watch(storeOxDatabaseProvider)),
 );
 
-final productCatalogProvider =
-    StreamProvider.family<
-      List<ProductCatalogEntry>,
-      ({String storeId, String search})
-    >((ref, request) {
+// Search providers are autoDispose: each search text gets its own live
+// query, which is closed once no screen shows it any more.
+final productCatalogProvider = StreamProvider.autoDispose
+    .family<List<ProductCatalogEntry>, ({String storeId, String search})>((
+      ref,
+      request,
+    ) {
       return ref
           .watch(productRepositoryProvider)
           .watchProducts(request.storeId, request.search);
     });
 
-final allProductCatalogProvider =
-    StreamProvider.family<
-      List<ProductCatalogEntry>,
-      ({String storeId, String search})
-    >((ref, request) {
+final allProductCatalogProvider = StreamProvider.autoDispose
+    .family<List<ProductCatalogEntry>, ({String storeId, String search})>((
+      ref,
+      request,
+    ) {
       return ref
           .watch(productRepositoryProvider)
           .watchProducts(

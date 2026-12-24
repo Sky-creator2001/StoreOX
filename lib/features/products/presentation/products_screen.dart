@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -18,11 +20,13 @@ class ProductsScreen extends ConsumerStatefulWidget {
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final _searchController = TextEditingController();
   String _search = '';
+  Timer? _searchTimer;
   bool _showInactive = false;
   static final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -62,7 +66,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 width: 440,
                 child: TextField(
                   controller: _searchController,
-                  onChanged: (value) => setState(() => _search = value),
+                  onChanged: (value) {
+                    // Search once typing pauses, not on every letter.
+                    _searchTimer?.cancel();
+                    _searchTimer = Timer(const Duration(milliseconds: 250), () {
+                      if (mounted) setState(() => _search = value);
+                    });
+                  },
                   decoration: InputDecoration(
                     hintText: 'Search name, SKU, or barcode',
                     prefixIcon: const Icon(Icons.search),
@@ -71,6 +81,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         : IconButton(
                             tooltip: 'Clear search',
                             onPressed: () {
+                              _searchTimer?.cancel();
                               _searchController.clear();
                               setState(() => _search = '');
                             },

@@ -109,8 +109,8 @@ final salesRepositoryProvider = Provider<SalesRepository>(
   (ref) => SalesRepository(ref.watch(storeOxDatabaseProvider)),
 );
 
-final salesListProvider =
-    StreamProvider.family<List<SaleListRow>, ({String storeId, String search})>(
+final salesListProvider = StreamProvider.autoDispose
+    .family<List<SaleListRow>, ({String storeId, String search})>(
       (ref, request) => ref
           .watch(salesRepositoryProvider)
           .watchSales(request.storeId, request.search),

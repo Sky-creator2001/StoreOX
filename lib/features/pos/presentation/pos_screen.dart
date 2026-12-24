@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +23,12 @@ class PosScreen extends ConsumerStatefulWidget {
   ConsumerState<PosScreen> createState() => _PosScreenState();
 }
 
+/// Typing waits this long after the last key before searching, so a search
+/// runs once per pause instead of once per letter.
+const _searchDelay = Duration(milliseconds: 250);
+
 class _PosScreenState extends ConsumerState<PosScreen> {
+  Timer? _searchTimer;
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
   final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
@@ -36,6 +43,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -119,8 +127,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                             controller: _searchController,
                             focusNode: _searchFocus,
                             autofocus: true,
-                            onChanged: (value) =>
-                                setState(() => _search = value),
+                            onChanged: (value) {
+                              _searchTimer?.cancel();
+                              _searchTimer = Timer(_searchDelay, () {
+                                if (mounted) setState(() => _search = value);
+                              });
+                            },
                             onSubmitted: (value) => _scan(value, storeId),
                             decoration: const InputDecoration(
                               hintText: 'Scan barcode here or search products',
@@ -521,6 +533,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     // Clear immediately so a fast scanner can start the next item while this
     // local database lookup finishes.
     final request = ++_scanRequest;
+    // A scan replaces any search still waiting for its delay.
+    _searchTimer?.cancel();
     _searchController.clear();
     setState(() {
       _search = '';
@@ -537,6 +551,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         _add(match);
         setState(() => _scanStatus = 'Added ${match.displayName}');
       } else if (request == _scanRequest && _searchController.text.isEmpty) {
+        _searchTimer?.cancel();
         _searchController.text = value;
         setState(() {
           _search = value;
@@ -673,6 +688,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       }
 
       if (!mounted) return;
+      _searchTimer?.cancel();
       setState(() {
         _cartProducts.clear();
         _quantities.clear();

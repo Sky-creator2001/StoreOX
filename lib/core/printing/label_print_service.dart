@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:printing/printing.dart' show Printer, Printing;
+import 'package:printing/printing.dart' show Printer, PrinterPaper, Printing;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -34,13 +34,16 @@ class LabelPrintService {
     if (labels.isEmpty) throw ArgumentError('Select at least one product.');
     _validateMedia(widthMm, heightMm, columns, gapMm);
     final format = _format(widthMm, heightMm, columns, gapMm);
+    final paper = await _matchingPrinterPaper(printer, format);
     return Printing.directPrintPdf(
       printer: printer,
       name: 'StoreOX barcode labels',
       format: format,
       dynamicLayout: false,
-      usePrinterSettings: false,
-      forceCustomPrintPaper: true,
+      // On Windows, customPrintPaper is not supported. Use the media defined
+      // in the TVS driver, or the exact matching driver paper when available.
+      usePrinterSettings: true,
+      paper: paper,
       onLayout: (_) => buildPdf(
         labels: labels,
         widthMm: widthMm,
@@ -51,6 +54,29 @@ class LabelPrintService {
         offsetYmm: offsetYmm,
       ),
     );
+  }
+
+  Future<PrinterPaper?> _matchingPrinterPaper(
+    Printer printer,
+    PdfPageFormat format,
+  ) async {
+    try {
+      final papers = await Printing.listPaperSizes(printer);
+      final tolerance = 1.5 * PdfPageFormat.mm;
+      for (final paper in papers) {
+        final sameOrientation =
+            (paper.width - format.width).abs() <= tolerance &&
+            (paper.height - format.height).abs() <= tolerance;
+        final rotated =
+            (paper.width - format.height).abs() <= tolerance &&
+            (paper.height - format.width).abs() <= tolerance;
+        if (sameOrientation || rotated) return paper;
+      }
+    } catch (_) {
+      // Some printing backends cannot enumerate media sizes. The configured
+      // printer settings remain the fallback for those drivers.
+    }
+    return null;
   }
 
   Future<Uint8List> buildPdf({

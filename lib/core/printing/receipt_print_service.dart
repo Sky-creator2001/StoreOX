@@ -313,14 +313,29 @@ class ReceiptPrintService {
           ),
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 1),
-            child: line.discountPaise > 0 && !compact
+            child: compact
                 ? pw.Row(
-                    children: [
-                      pw.Expanded(child: _mrpSpText(line)),
-                      _itemDiscountText(line),
-                    ],
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [_mrpText(line), _spText(line)],
                   )
-                : _mrpSpText(line),
+                // Fixed columns, so MRP, SP and Discount line up on every
+                // item: MRP from the left, SP from a third of the way across,
+                // and Discount ending under the item amount.
+                : pw.Row(
+                    children: [
+                      pw.Expanded(flex: 33, child: _cell(_mrpText(line))),
+                      pw.Expanded(flex: 27, child: _cell(_spText(line))),
+                      pw.Expanded(
+                        flex: 40,
+                        child: line.discountPaise > 0
+                            ? _cell(
+                                _itemDiscountText(line),
+                                alignment: pw.Alignment.centerRight,
+                              )
+                            : pw.SizedBox(),
+                      ),
+                    ],
+                  ),
           ),
           // 58 mm paper is too narrow for MRP, SP and the discount on one line.
           if (line.discountPaise > 0 && compact)
@@ -399,9 +414,24 @@ class ReceiptPrintService {
     ),
   );
 
-  pw.Widget _mrpSpText(_ReceiptLine line) => pw.Text(
-    'MRP ${_money(line.mrpPaise)}   SP ${_money(line.unitPricePaise)}',
+  pw.Widget _mrpText(_ReceiptLine line) => pw.Text(
+    'MRP ${_money(line.mrpPaise)}',
     style: const pw.TextStyle(fontSize: 8),
+  );
+
+  pw.Widget _spText(_ReceiptLine line) => pw.Text(
+    'SP ${_money(line.unitPricePaise)}',
+    style: const pw.TextStyle(fontSize: 8),
+  );
+
+  /// One column of the MRP / SP / Discount line. Large amounts shrink to fit
+  /// their column instead of wrapping onto a second line.
+  pw.Widget _cell(
+    pw.Widget child, {
+    pw.Alignment alignment = pw.Alignment.centerLeft,
+  }) => pw.Align(
+    alignment: alignment,
+    child: pw.FittedBox(fit: pw.BoxFit.scaleDown, child: child),
   );
 
   pw.Widget _itemDiscountText(_ReceiptLine line) => pw.Text(

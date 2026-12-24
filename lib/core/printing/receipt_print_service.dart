@@ -19,8 +19,16 @@ class ReceiptPrintService {
     required Printer printer,
     required int paperWidthMm,
     required int copies,
+    String iconPath = '',
+    String iconData = '',
+    bool showLogo = true,
   }) async {
-    final aventechLogo = await _loadAventechLogo();
+    final shopIcon = await _loadConfiguredShopIcon(
+      iconPath: iconPath,
+      iconData: iconData,
+      showLogo: showLogo,
+    );
+    final logo = shopIcon ?? await _loadAventechLogo();
     final pageFormat = _pageFormat(paperWidthMm, 155);
     final paper = await _printerPaper(printer, paperWidthMm);
     final document = pw.Document();
@@ -31,12 +39,13 @@ class ReceiptPrintService {
           build: (_) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Image(
-                aventechLogo,
-                width: 42 * PdfPageFormat.mm,
-                height: 42 * PdfPageFormat.mm,
-                fit: pw.BoxFit.contain,
-              ),
+              if (showLogo)
+                pw.Image(
+                  logo,
+                  width: 42 * PdfPageFormat.mm,
+                  height: 42 * PdfPageFormat.mm,
+                  fit: pw.BoxFit.contain,
+                ),
               pw.SizedBox(height: 4),
               pw.Text(
                 'StoreOX',
@@ -134,24 +143,11 @@ class ReceiptPrintService {
     final showLogo = readBool('receipt.show_logo', true);
     final iconPath = readText('receipt.icon_path', '');
     final iconData = readText('receipt.icon_data', '');
-    pw.MemoryImage? shopIcon;
-    if (showLogo && iconData.isNotEmpty) {
-      try {
-        shopIcon = pw.MemoryImage(base64Decode(iconData));
-      } on FormatException {
-        shopIcon = null;
-      }
-    }
-    if (showLogo && shopIcon == null && iconPath.isNotEmpty) {
-      try {
-        final imageFile = File(iconPath);
-        if (await imageFile.exists()) {
-          shopIcon = pw.MemoryImage(await imageFile.readAsBytes());
-        }
-      } on FileSystemException {
-        shopIcon = null;
-      }
-    }
+    var shopIcon = await _loadConfiguredShopIcon(
+      iconPath: iconPath,
+      iconData: iconData,
+      showLogo: showLogo,
+    );
     if (showLogo && shopIcon == null) {
       shopIcon = await _loadAventechLogo();
     }
@@ -455,6 +451,32 @@ class ReceiptPrintService {
 
   String _decodeString(Object? source, String fallback) =>
       source is String ? source : fallback;
+
+  Future<pw.MemoryImage?> _loadConfiguredShopIcon({
+    required String iconPath,
+    required String iconData,
+    required bool showLogo,
+  }) async {
+    if (!showLogo) return null;
+    if (iconPath.isNotEmpty) {
+      try {
+        final imageFile = File(iconPath);
+        if (await imageFile.exists()) {
+          return pw.MemoryImage(await imageFile.readAsBytes());
+        }
+      } on FileSystemException {
+        // The saved image data below can still recover a missing file.
+      }
+    }
+    if (iconData.isNotEmpty) {
+      try {
+        return pw.MemoryImage(base64Decode(iconData));
+      } on FormatException {
+        return null;
+      }
+    }
+    return null;
+  }
 }
 
 class _ReceiptLine {

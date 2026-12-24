@@ -653,6 +653,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             printer: printer,
             paperWidthMm: _paperWidth,
             copies: _receiptCopies,
+            iconPath: _iconPath.text.trim(),
+            iconData: _iconData,
+            showLogo: _showReceiptLogo,
           );
       if (mounted) {
         _showMessage(

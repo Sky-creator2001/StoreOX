@@ -136,15 +136,11 @@ class CheckoutRepository {
         );
         lineCalculations[product] = calculation;
         subtotalPaise += calculation.subtotalPaise;
-        final packQuantity = product.packQuantityBaseUnits;
-        final packCount = quantity ~/ packQuantity;
-        final lineDiscount =
-            (product.mrpPaise - product.product.sellingPricePaise).clamp(
-              0,
-              1 << 31,
-            ) *
-            packCount;
-        mrpDiscountPaise += lineDiscount;
+        mrpDiscountPaise += _mrpDiscount(
+          product,
+          quantity,
+          calculation.subtotalPaise,
+        );
         taxablePaise += calculation.taxablePaise;
         cgstPaise += calculation.cgstPaise;
         sgstPaise += calculation.sgstPaise;
@@ -207,11 +203,7 @@ class CheckoutRepository {
                 unitPricePaise: product.product.sellingPricePaise,
                 mrpPaiseSnapshot: Value(product.mrpPaise),
                 discountPaise: Value(
-                  (product.mrpPaise - product.product.sellingPricePaise).clamp(
-                        0,
-                        1 << 31,
-                      ) *
-                      (quantity ~/ product.packQuantityBaseUnits),
+                  _mrpDiscount(product, quantity, calculation.subtotalPaise),
                 ),
                 gstRateBps: Value(
                   store.gstMode == 'gst' ? product.product.gstRateBps : null,
@@ -314,6 +306,18 @@ class CheckoutRepository {
             : 0,
       );
     });
+  }
+
+  /// MRP − SP for [quantity] base units, which can be a fraction of a pack
+  /// for loose items. [sellingAmountPaise] is the line's selling amount.
+  static int _mrpDiscount(
+    ProductCatalogEntry product,
+    int quantity,
+    int sellingAmountPaise,
+  ) {
+    final pack = product.packQuantityBaseUnits;
+    final mrpAmount = (product.mrpPaise * quantity + pack ~/ 2) ~/ pack;
+    return mrpAmount > sellingAmountPaise ? mrpAmount - sellingAmountPaise : 0;
   }
 
   static String? _clean(String? value) {

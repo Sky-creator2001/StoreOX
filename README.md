@@ -1,19 +1,142 @@
 # StoreOX
 
-StoreOX is an offline-first desktop point-of-sale app for Indian grocery, kirana, and supermarket stores. The v1 app is for one person operating one local store, with a multi-store-ready data model.
+StoreOX is an offline-first desktop point-of-sale (POS) app for Indian grocery, kirana and supermarket stores. It runs on **Windows** and **macOS**, keeps all data in a local SQLite database, and prints bills on thermal receipt printers and barcode stickers on TVS label printers.
 
-## Current features
+Version 1 is built for one operator running one store. The data model already carries store identifiers so that multi-store operation can be added later without reshaping the schema.
 
-- Product catalogue with create, edit, search, barcode support, opening stock, and price-change audit history
-- Point of sale with USB HID barcode scanner input, cash and UPI payment recording, GST and non-GST checkout, and thermal bill printing
-- Shop profile and receipt settings, including 58 mm or 80 mm paper, printer selection, copy count, and a test print
-- Sales history with invoice search and receipt reprints
-- Inventory balances with audited stock-in and stock-out adjustments
-- Overview and sales reports calculated from the local database
-- Automatic one-time removal of legacy demo catalogue entries while retaining completed sale records
+## Features
 
-## Run
+### Point of sale
+- Billing with a USB barcode scanner (keyboard-style HID scanners), or by searching products by name, SKU or barcode.
+- Products sold by the piece, by pack, or loose by weight or volume (kg, litre), including fractional quantities such as 1.5 kg.
+- GST and non-GST stores. GST can be inclusive or exclusive of the selling price, and is split into CGST and SGST.
+- Cash payments with change calculation, and UPI payments with an optional reference number.
+- Each checkout is saved in a single database transaction: sale, line items, stock movement, payment, invoice number and audit entry.
 
-Use Flutter stable with desktop support enabled. From this folder, run `flutter pub get`, then `flutter run -d macos` or `flutter run -d windows`.
+### Bills (receipts)
+- Thermal bill printing on 58 mm or 80 mm paper, with a configurable number of copies.
+- Shop name, logo, GSTIN, invoice number, date and time, items, totals, payment details and a custom footer.
+- Each item shows its quantity, amount, MRP and selling price (SP). When MRP is higher than SP, the item's discount (MRP − SP × quantity) is shown on the right of the same line.
+- The bill discount, the total of all item discounts, appears above the TOTAL, with its label next to the amount.
+- Header alignment, and showing or hiding the logo, GSTIN, date, payment and "Powered by" line, are all set in Settings.
 
-The SQLite database lives in the operating system application support directory under `StoreOX/storeox.sqlite`. StoreOX is offline-first; manual backup and cloud sync are future work.
+### Products and inventory
+- Product catalogue with name, SKU, barcode, unit, pack size, selling price, MRP and GST rate.
+- Opening stock when a product is created, then audited stock-in and stock-out adjustments from Inventory.
+- Price changes and product edits are recorded in an audit log.
+- Products can be deactivated, reactivated or deleted. A product that already has sales or stock history is removed from the active catalogue instead of being deleted, so old bills and reports stay intact.
+
+### Barcode labels
+- Barcode Generator screen: pick products and label counts, preview, and print.
+- **Print barcode label** button on each product in the product list. It opens the Barcode Generator with that product selected and ready to print.
+- Each sticker shows the product name, a Code 128 barcode and the barcode number. A barcode is created automatically for products that don't have one.
+- Sticker width and height, 1 or 2 stickers across, the gap between columns, and horizontal and vertical print offsets are all set in Settings.
+- On Windows, labels are sent to the printer as TSPL commands, so the printer draws the barcode itself with no driver page setup. On macOS they print as a PDF.
+
+### Sales, reports and backups
+- Sales history with invoice search and bill reprints.
+- Overview dashboard plus 7-day, 30-day and 12-month reports, including top products, calculated from completed local sales.
+- Export and import a full backup of the database as a JSON file.
+- Archive bills for a date range to a file (and import them back), or export a single bill and delete it.
+
+## Supported hardware
+
+| Device | Notes |
+|---|---|
+| Thermal receipt printer | Any USB printer installed in the operating system. 58 mm or 80 mm paper. |
+| Label printer | TVS LP 46 Lite / LP 46 Dlite (203 dpi, TSPL). Other TSPL label printers should also work. |
+| Barcode scanner | USB scanners that act as a keyboard (HID). |
+
+## Getting started
+
+### Requirements
+- Flutter stable with desktop support (developed with Flutter 3.50, Dart 3.14).
+- Windows 10/11 with the Visual Studio C++ desktop workload, or macOS with Xcode.
+
+### Run
+
+```sh
+flutter pub get
+flutter run -d windows   # or: flutter run -d macos
+```
+
+### Release build
+
+```sh
+flutter build windows    # output: build/windows/x64/runner/Release/
+flutter build macos      # output: build/macos/Build/Products/Release/
+```
+
+### First-time setup
+1. Sign in. On first launch StoreOX creates a local store automatically.
+2. Open **Settings** and set the shop name, GSTIN and GST mode, invoice prefix and receipt options.
+3. Choose the receipt printer and paper width (58 or 80 mm), then use **Test print**.
+4. Choose the label printer and set the sticker size, the number across and the gap. Use **Print test label**, and adjust the print offsets if the print is not centred on the sticker.
+5. Add products under **Products**, then start billing from **Point of sale**.
+
+## Where data is stored
+
+StoreOX is fully offline. The SQLite database is kept in the operating system's application support folder:
+
+| OS | Path |
+|---|---|
+| Windows | `%APPDATA%\com.example\storeox\StoreOX\storeox.sqlite` |
+| macOS | `~/Library/Containers/com.example.storeox/Data/Library/Application Support/com.example.storeox/StoreOX/storeox.sqlite` (sandboxed app) |
+
+Use **Sales → Export backup** regularly, and keep the backup file somewhere other than the shop PC.
+
+## Project structure
+
+```
+lib/
+  main.dart                     App entry point (Riverpod ProviderScope)
+  app/                          App shell, routing (go_router), theme, shared widgets
+  core/
+    database/                   Drift schema, migrations, store bootstrap, backup
+    printing/                   Receipt (PDF), barcode labels (PDF / TSPL), Windows raw printing
+  features/
+    analytics/                  Report and overview calculations
+    auth/                       Sign-in
+    barcode/                    Barcode Generator screen
+    dashboard/                  Overview screen
+    inventory/                  Stock balances and adjustments
+    pos/                        Cart, checkout and GST calculation
+    products/                   Product catalogue and editor
+    reports/                    Reports screen
+    sales/                      Sales history, reprints, backups, bill archives
+    settings/                   Shop profile, receipt and label settings
+docs/implementation-blueprint.md  Implementation status and planned work
+```
+
+### Tech stack
+- **Flutter** for the desktop UI on Windows and macOS.
+- **Riverpod** for state management, and **go_router** for navigation.
+- **Drift + SQLite** for the local database (schema version 3, with migrations).
+- **pdf / printing** for bills and the label preview, and **barcode** for Code 128 encoding.
+- **dart:ffi** with `winspool.drv` for sending raw TSPL to label printers on Windows.
+
+### Design notes
+- All money is stored as whole **paise** and GST rates as **basis points**, so amounts are never rounded through floating point.
+- Bills store a snapshot of the product names, prices and shop details at the time of sale, so later edits don't change old bills.
+- After changing `lib/core/database/tables.dart`, regenerate the Drift code:
+  ```sh
+  dart run build_runner build --delete-conflicting-outputs
+  ```
+
+## Development
+
+```sh
+flutter analyze
+flutter test
+```
+
+## Known limitations and planned work
+- Sign-in uses a single built-in account. Staff accounts, roles and permissions exist in the schema but are not wired to the UI yet.
+- Automated tests are minimal. Tax, checkout, inventory and report calculations still need test coverage.
+- The label printer's built-in fonts only support English characters, so non-English product names are left off printed labels.
+- Inter-state GST (IGST) and rounding the bill total to the nearest rupee are not implemented.
+- Cloud sync and multi-store operation are planned for a later version.
+
+## Credits
+
+StoreOX is developed by Aventech. Roboto font © Google, under the Apache License 2.0 (`assets/fonts/Roboto-LICENSE.txt`).

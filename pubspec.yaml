@@ -45,6 +45,8 @@ dependencies:
   material_ui: ^1.14.0
   printing: ^6.0.0
   pdf: ^3.14.0
+  barcode: ^2.2.9
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:

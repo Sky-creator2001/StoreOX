@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import 'package:barcode/barcode.dart' as barcode;
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:image/image.dart' as img;
 import 'package:printing/printing.dart' show Printer, PrinterPaper, Printing;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -95,6 +97,13 @@ class LabelPrintService {
     final unicodeFallback = pw.Font.ttf(
       await rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
     );
+    final barcodeImages = <String, Uint8List>{};
+    for (final label in labelsToPrint) {
+      barcodeImages.putIfAbsent(
+        label.barcode,
+        () => _barcodePng(label.barcode, widthMm, heightMm),
+      );
+    }
     final document = pw.Document();
     for (var start = 0; start < labelsToPrint.length; start += columns) {
       final row = labelsToPrint.skip(start).take(columns).toList();
@@ -114,7 +123,13 @@ class LabelPrintService {
                 for (var column = 0; column < columns; column++) ...[
                   if (column > 0) pw.SizedBox(width: gapMm * PdfPageFormat.mm),
                   if (column < row.length)
-                    _label(row[column], widthMm, heightMm, unicodeFallback)
+                    _label(
+                      row[column],
+                      widthMm,
+                      heightMm,
+                      unicodeFallback,
+                      barcodeImages[row[column].barcode]!,
+                    )
                   else
                     pw.SizedBox(
                       width: widthMm * PdfPageFormat.mm,
@@ -162,6 +177,7 @@ class LabelPrintService {
     int widthMm,
     int heightMm,
     pw.Font unicodeFallback,
+    Uint8List barcodePng,
   ) {
     final width = widthMm * PdfPageFormat.mm;
     final height = heightMm * PdfPageFormat.mm;
@@ -189,16 +205,14 @@ class LabelPrintService {
               ),
             ),
             pw.SizedBox(height: 1 * PdfPageFormat.mm),
-            pw.BarcodeWidget(
-              barcode: pw.Barcode.code128(),
-              data: label.barcode,
+            pw.Image(
+              pw.MemoryImage(barcodePng),
               width: width - 4 * PdfPageFormat.mm,
               height: (availableHeight * .60).clamp(
                 5 * PdfPageFormat.mm,
                 24 * PdfPageFormat.mm,
               ),
-              drawText: false,
-              padding: pw.EdgeInsets.zero,
+              fit: pw.BoxFit.fill,
             ),
             pw.SizedBox(height: .5 * PdfPageFormat.mm),
             pw.Text(
@@ -213,5 +227,33 @@ class LabelPrintService {
         ),
       ),
     );
+  }
+
+  Uint8List _barcodePng(String value, int widthMm, int heightMm) {
+    const pixelsPerInch = 600;
+    final width = (widthMm * pixelsPerInch / 25.4).round().clamp(256, 4096);
+    final height = (heightMm * pixelsPerInch / 25.4 * .60).round().clamp(
+      128,
+      2048,
+    );
+    final raster = img.Image(width: width, height: height, numChannels: 3)
+      ..clear(img.ColorRgb8(255, 255, 255));
+    final bars = barcode.Barcode.code128().make(
+      value,
+      width: width.toDouble(),
+      height: height.toDouble(),
+    );
+    for (final bar in bars.whereType<barcode.BarcodeBar>()) {
+      if (!bar.black) continue;
+      img.fillRect(
+        raster,
+        x1: bar.left.floor(),
+        y1: bar.top.floor(),
+        x2: (bar.left + bar.width).ceil() - 1,
+        y2: (bar.top + bar.height).ceil() - 1,
+        color: img.ColorRgb8(0, 0, 0),
+      );
+    }
+    return img.PngEncoder().encode(raster);
   }
 }

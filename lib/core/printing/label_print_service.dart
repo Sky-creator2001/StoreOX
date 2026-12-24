@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:barcode/barcode.dart' as barcode;
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:image/image.dart' as img;
 import 'package:printing/printing.dart' show Printer, PrinterPaper, Printing;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -97,14 +96,9 @@ class LabelPrintService {
     final unicodeFallback = pw.Font.ttf(
       await rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
     );
-    final barcodeWidth = widthMm * PdfPageFormat.mm - 4 * PdfPageFormat.mm;
-    final barcodeHeight = _barcodeBoxHeight(heightMm);
-    final barcodeImages = <String, Uint8List>{};
+    final barcodeModules = <String, List<bool>>{};
     for (final label in labelsToPrint) {
-      barcodeImages.putIfAbsent(
-        label.barcode,
-        () => _barcodePng(label.barcode, barcodeWidth, barcodeHeight),
-      );
+      barcodeModules.putIfAbsent(label.barcode, () => _modules(label.barcode));
     }
     final document = pw.Document();
     for (var start = 0; start < labelsToPrint.length; start += columns) {
@@ -130,7 +124,7 @@ class LabelPrintService {
                       widthMm,
                       heightMm,
                       unicodeFallback,
-                      barcodeImages[row[column].barcode]!,
+                      barcodeModules[row[column].barcode]!,
                     )
                   else
                     pw.SizedBox(
@@ -179,7 +173,7 @@ class LabelPrintService {
     int widthMm,
     int heightMm,
     pw.Font unicodeFallback,
-    Uint8List barcodePng,
+    List<bool> barcodeModules,
   ) {
     final width = widthMm * PdfPageFormat.mm;
     final height = heightMm * PdfPageFormat.mm;
@@ -207,11 +201,10 @@ class LabelPrintService {
               ),
             ),
             pw.SizedBox(height: 1 * PdfPageFormat.mm),
-            pw.Image(
-              pw.MemoryImage(barcodePng),
-              width: width - 4 * PdfPageFormat.mm,
-              height: _barcodeBoxHeight(heightMm),
-              fit: pw.BoxFit.fill,
+            _barcodeBars(
+              barcodeModules,
+              width - 4 * PdfPageFormat.mm,
+              _barcodeBoxHeight(heightMm),
             ),
             pw.SizedBox(height: .5 * PdfPageFormat.mm),
             pw.Text(
@@ -236,37 +229,67 @@ class LabelPrintService {
     );
   }
 
-  Uint8List _barcodePng(String value, double widthPoints, double heightPoints) {
-    const pixelsPerInch = 600;
-    final width = (widthPoints / PdfPageFormat.inch * pixelsPerInch)
-        .round()
-        .clamp(256, 4096);
-    final height = (heightPoints / PdfPageFormat.inch * pixelsPerInch)
-        .round()
-        .clamp(128, 2048);
-    const verticalPaddingMm = 2.0;
-    final verticalPaddingPixels = (verticalPaddingMm * pixelsPerInch / 25.4)
-        .round()
-        .clamp(1, height ~/ 3);
-    final raster = img.Image(width: width, height: height, numChannels: 3)
-      ..clear(img.ColorRgb8(255, 255, 255));
-    final barsHeight = height - 2 * verticalPaddingPixels;
-    final bars = barcode.Barcode.code128().make(
-      value,
-      width: width.toDouble(),
-      height: barsHeight.toDouble(),
-    );
-    for (final bar in bars.whereType<barcode.BarcodeBar>()) {
-      if (!bar.black) continue;
-      img.fillRect(
-        raster,
-        x1: bar.left.floor(),
-        y1: verticalPaddingPixels + bar.top.floor(),
-        x2: (bar.left + bar.width).ceil() - 1,
-        y2: verticalPaddingPixels + (bar.top + bar.height).ceil() - 1,
-        color: img.ColorRgb8(0, 0, 0),
-      );
-    }
-    return img.PngEncoder().encode(raster);
+  /// Code 128 modules (true = black) for [value], without quiet zones.
+  List<bool> _modules(String value) {
+    final bars = barcode.Barcode.code128()
+        .make(value, width: 1, height: 1, drawText: false)
+        .whereType<barcode.BarcodeBar>()
+        .toList(growable: false);
+    // Every Code 128 symbol has a one-module run, so the narrowest run is the
+    // module width and each run's length is a whole multiple of it.
+    final moduleWidth = bars
+        .map((bar) => bar.width)
+        .reduce((a, b) => a < b ? a : b);
+    return [
+      for (final bar in bars)
+        for (var i = 0; i < (bar.width / moduleWidth).round(); i++) bar.black,
+    ];
   }
+
+  /// Draws the bars as vector rectangles whose widths are whole printer dots.
+  ///
+  /// Windows prints through PDFium straight onto the driver's device context.
+  /// Thermal label drivers reliably render vector fills and text there, but
+  /// often drop or wash out embedded bitmaps, which left labels with only the
+  /// product name and number. Snapping each module to whole dots also keeps
+  /// every bar the same width on the 203 dpi head, so scanners can read it.
+  pw.Widget _barcodeBars(List<bool> modules, double boxWidth, double height) {
+    const dot = PdfPageFormat.inch / _printerDpi;
+    const quietModules = 10;
+    final boxDots = (boxWidth / dot).floor();
+    final moduleDots = (boxDots ~/ (modules.length + 2 * quietModules)).clamp(
+      1,
+      1 << 20,
+    );
+    final moduleWidth = moduleDots * dot;
+    final barsWidth = modules.length * moduleWidth;
+    // Start on a whole dot so every bar edge falls on the printer's grid.
+    final startX = (((boxWidth - barsWidth) / 2) / dot).floor() * dot;
+    return pw.CustomPaint(
+      size: PdfPoint(boxWidth, height),
+      painter: (canvas, size) {
+        canvas.setFillColor(PdfColors.black);
+        var index = 0;
+        while (index < modules.length) {
+          if (!modules[index]) {
+            index++;
+            continue;
+          }
+          final runStart = index;
+          while (index < modules.length && modules[index]) {
+            index++;
+          }
+          canvas.drawRect(
+            startX + runStart * moduleWidth,
+            0,
+            (index - runStart) * moduleWidth,
+            size.y,
+          );
+        }
+        canvas.fillPath();
+      },
+    );
+  }
+
+  static const _printerDpi = 203;
 }

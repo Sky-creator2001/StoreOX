@@ -55,8 +55,13 @@ class _StoreOxAppState extends ConsumerState<StoreOxApp> {
           ),
           GoRoute(
             path: '/barcode-generator',
-            pageBuilder: (_, state) =>
-                _animatedPage(state, const BarcodeGeneratorScreen()),
+            pageBuilder: (_, state) => _animatedPage(
+              state,
+              BarcodeGeneratorScreen(
+                initialProductId: state.uri.queryParameters['product'],
+                initialSearch: state.uri.queryParameters['q'],
+              ),
+            ),
           ),
           GoRoute(
             path: '/reports',

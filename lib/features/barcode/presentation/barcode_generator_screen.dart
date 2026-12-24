@@ -10,7 +10,18 @@ import '../../products/data/product_providers.dart';
 import '../../settings/data/store_profile_providers.dart';
 
 class BarcodeGeneratorScreen extends ConsumerStatefulWidget {
-  const BarcodeGeneratorScreen({super.key});
+  const BarcodeGeneratorScreen({
+    super.key,
+    this.initialProductId,
+    this.initialSearch,
+  });
+
+  /// A product to select with one label, such as when opened from the
+  /// product list to print that product's barcode.
+  final String? initialProductId;
+
+  /// Search text to show that product at the top of the list.
+  final String? initialSearch;
 
   @override
   ConsumerState<BarcodeGeneratorScreen> createState() =>
@@ -23,6 +34,20 @@ class _BarcodeGeneratorScreenState
   final _counts = <String, int>{};
   String _term = '';
   bool _working = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final productId = widget.initialProductId;
+    if (productId != null && productId.isNotEmpty) {
+      _counts[productId] = 1;
+    }
+    final search = widget.initialSearch?.trim() ?? '';
+    if (search.isNotEmpty) {
+      _search.text = search;
+      _term = search;
+    }
+  }
 
   @override
   void dispose() {

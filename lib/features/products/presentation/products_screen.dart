@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -105,6 +106,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       onDeactivate: (item) => _deactivate(storeId, item),
                       onReactivate: (item) => _reactivate(storeId, item),
                       onDelete: (item) => _deleteProduct(storeId, item),
+                      onPrintBarcode: _printBarcode,
                     ),
             ),
           ),
@@ -172,6 +174,23 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     }
   }
 
+  /// Opens the Barcode Generator with this product selected for one label.
+  void _printBarcode(ProductCatalogEntry item) {
+    final barcode = item.barcode;
+    context.go(
+      Uri(
+        path: '/barcode-generator',
+        queryParameters: {
+          'product': item.product.id,
+          // The barcode finds exactly this product; without one, its name.
+          'q': barcode != null && barcode.isNotEmpty
+              ? barcode
+              : item.product.name,
+        },
+      ).toString(),
+    );
+  }
+
   Future<void> _deleteProduct(String storeId, ProductCatalogEntry item) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -227,6 +246,7 @@ class _ProductTable extends StatelessWidget {
     required this.onDeactivate,
     required this.onReactivate,
     required this.onDelete,
+    required this.onPrintBarcode,
   });
 
   final List<ProductCatalogEntry> items;
@@ -235,6 +255,7 @@ class _ProductTable extends StatelessWidget {
   final ValueChanged<ProductCatalogEntry> onDeactivate;
   final ValueChanged<ProductCatalogEntry> onReactivate;
   final ValueChanged<ProductCatalogEntry> onDelete;
+  final ValueChanged<ProductCatalogEntry> onPrintBarcode;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -312,6 +333,13 @@ class _ProductTable extends StatelessWidget {
                           onPressed: () => onEdit(item),
                           icon: const Icon(Icons.edit_outlined),
                         ),
+                        // Only active products are listed for label printing.
+                        if (item.product.isActive)
+                          IconButton(
+                            tooltip: 'Print barcode label',
+                            onPressed: () => onPrintBarcode(item),
+                            icon: const Icon(Icons.qr_code_2_outlined),
+                          ),
                         if (item.product.isActive)
                           IconButton(
                             tooltip: 'Deactivate product',

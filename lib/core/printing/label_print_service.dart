@@ -126,17 +126,15 @@ class LabelPrintService {
     final nameCharDots = smallLabel ? 8 : 12;
     final nameHeight = smallLabel ? 12 : 20;
     const numberCharDots = 8;
-    const numberHeight = 12;
     const sideMargin = 8;
     const nameGap = 6;
     const numberGap = 4;
-    // Bars take half the sticker height, so the name, bars and number sit
-    // centered with equal space above and below. The free space also lets the
-    // vertical print offset move the block either way without clipping.
-    final barHeight = (heightDots ~/ 2).clamp(32, 400);
-    final blockHeight =
-        nameHeight + nameGap + barHeight + numberGap + numberHeight;
-    final top = ((heightDots - blockHeight) ~/ 2).clamp(0, heightDots);
+    // The TVS printer places the print lower on the sticker than the
+    // coordinates say, so start the block 1 mm from the top and keep the
+    // spare height as padding below the barcode number. The vertical print
+    // offset in Settings still moves the block from there.
+    final barHeight = (heightDots * 45 ~/ 100).clamp(32, 400);
+    const top = 8;
 
     final out = StringBuffer()
       ..writeln('SIZE $mediaWidthMm mm,$heightMm mm')

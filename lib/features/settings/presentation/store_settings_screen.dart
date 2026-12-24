@@ -51,6 +51,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late final TextEditingController _footer;
   late final TextEditingController _prefix;
   late final TextEditingController _iconPath;
+  late final TextEditingController _labelWidthController;
+  late final TextEditingController _labelHeightController;
+  late final TextEditingController _labelGapController;
   late String _iconData;
   late bool _showReceiptLogo;
   String _selectedPrinterUrl = '';
@@ -92,6 +95,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _labelHeightMm = widget.profile.labelHeightMm;
     _labelColumns = widget.profile.labelColumns;
     _labelGapMm = widget.profile.labelGapMm;
+    _labelWidthController = TextEditingController(text: '$_labelWidthMm');
+    _labelHeightController = TextEditingController(text: '$_labelHeightMm');
+    _labelGapController = TextEditingController(text: '$_labelGapMm');
     _labelOffsetXmm = widget.profile.labelOffsetXmm;
     _labelOffsetYmm = widget.profile.labelOffsetYmm;
     _loadPrinters();
@@ -114,6 +120,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _footer.dispose();
     _prefix.dispose();
     _iconPath.dispose();
+    _labelWidthController.dispose();
+    _labelHeightController.dispose();
+    _labelGapController.dispose();
     super.dispose();
   }
 
@@ -479,53 +488,38 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<int>(
-                          key: ValueKey(
-                            'label-width-$_labelColumns-$_labelGapMm',
-                          ),
-                          initialValue: _labelWidthMm,
+                        child: TextField(
+                          controller: _labelWidthController,
+                          keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: 'Label width',
+                            labelText: 'Sticker width',
                             suffixText: 'mm',
                             border: OutlineInputBorder(),
                           ),
-                          items: const [25, 30, 40, 50, 60, 75, 100, 108]
-                              .where(
-                                (width) =>
-                                    width * _labelColumns +
-                                        _labelGapMm * (_labelColumns - 1) <=
-                                    108,
-                              )
-                              .map(
-                                (width) => DropdownMenuItem(
-                                  value: width,
-                                  child: Text('$width mm'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (value) =>
-                              setState(() => _labelWidthMm = value ?? 50),
+                          onChanged: (value) {
+                            final parsed = int.tryParse(value);
+                            if (parsed != null) {
+                              setState(() => _labelWidthMm = parsed);
+                            }
+                          },
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: DropdownButtonFormField<int>(
-                          initialValue: _labelHeightMm,
+                        child: TextField(
+                          controller: _labelHeightController,
+                          keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: 'Label height',
+                            labelText: 'Sticker height',
                             suffixText: 'mm',
                             border: OutlineInputBorder(),
                           ),
-                          items: const [10, 15, 20, 25, 30, 40, 50, 60]
-                              .map(
-                                (height) => DropdownMenuItem(
-                                  value: height,
-                                  child: Text('$height mm'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (value) =>
-                              setState(() => _labelHeightMm = value ?? 30),
+                          onChanged: (value) {
+                            final parsed = int.tryParse(value);
+                            if (parsed != null) {
+                              setState(() => _labelHeightMm = parsed);
+                            }
+                          },
                         ),
                       ),
                     ],
@@ -550,40 +544,27 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                               child: Text('2 · Left and right'),
                             ),
                           ],
-                          onChanged: (value) => setState(() {
-                            _labelColumns = value ?? 1;
-                            if (_labelWidthMm * _labelColumns +
-                                    _labelGapMm * (_labelColumns - 1) >
-                                108) {
-                              _labelWidthMm = _labelColumns == 2 ? 50 : 60;
-                            }
-                          }),
+                          onChanged: (value) =>
+                              setState(() => _labelColumns = value ?? 1),
                         ),
                       ),
                       if (_labelColumns == 2) ...[
                         const SizedBox(width: 12),
                         Expanded(
-                          child: DropdownButtonFormField<int>(
-                            initialValue: _labelGapMm,
+                          child: TextField(
+                            controller: _labelGapController,
+                            keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
                               labelText: 'Gap between stickers',
                               suffixText: 'mm',
                               border: OutlineInputBorder(),
                             ),
-                            items: const [0, 2, 3, 4, 5, 6, 8, 10]
-                                .map(
-                                  (gap) => DropdownMenuItem(
-                                    value: gap,
-                                    child: Text('$gap mm'),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) => setState(() {
-                              _labelGapMm = value ?? 3;
-                              if (_labelWidthMm * 2 + _labelGapMm > 108) {
-                                _labelWidthMm = 40;
+                            onChanged: (value) {
+                              final parsed = int.tryParse(value);
+                              if (parsed != null) {
+                                setState(() => _labelGapMm = parsed);
                               }
-                            }),
+                            },
                           ),
                         ),
                       ],
@@ -592,8 +573,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   const SizedBox(height: 6),
                   Text(
                     _labelColumns == 2
-                        ? 'Label width is for one sticker. The app prints a full-width page: ${_labelWidthMm * 2 + _labelGapMm} mm. Set that full media width in the TVS driver.'
-                        : 'Label width is for one sticker. Match the same media size in the TVS driver.',
+                        ? 'Enter the exact width of one sticker and the gap. Full media width: ${_labelWidthMm * 2 + _labelGapMm} mm (maximum 108 mm). Set this full width in the TVS driver.'
+                        : 'Enter the exact sticker dimensions and match them in the TVS driver.',
                     style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const SizedBox(height: 12),
@@ -812,6 +793,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   }
 
   Future<void> _testLabelPrint() async {
+    if (!_syncLabelDimensions()) return;
     final printer = _selectedLabelPrinter;
     if (printer == null) return;
     setState(() => _saving = true);
@@ -904,6 +886,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       _showMessage('GSTIN must contain 15 characters.');
       return;
     }
+    if (!_syncLabelDimensions()) return;
     setState(() => _saving = true);
     try {
       await ref
@@ -945,6 +928,37 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  bool _syncLabelDimensions() {
+    final width = int.tryParse(_labelWidthController.text.trim());
+    final height = int.tryParse(_labelHeightController.text.trim());
+    final gap = _labelColumns == 2
+        ? int.tryParse(_labelGapController.text.trim())
+        : _labelGapMm;
+    if (width == null || width < 25 || width > 108) {
+      _showMessage('Sticker width must be between 25 and 108 mm.');
+      return false;
+    }
+    if (height == null || height < 10 || height > 150) {
+      _showMessage('Sticker height must be between 10 and 150 mm.');
+      return false;
+    }
+    if (gap == null || gap < 0 || gap > 10) {
+      _showMessage('The gap between stickers must be between 0 and 10 mm.');
+      return false;
+    }
+    final mediaWidth = width * _labelColumns + gap * (_labelColumns - 1);
+    if (mediaWidth > 108) {
+      _showMessage(
+        'The combined label width is $mediaWidth mm. TVS LP 46 Dlite supports up to 108 mm print width.',
+      );
+      return false;
+    }
+    _labelWidthMm = width;
+    _labelHeightMm = height;
+    _labelGapMm = gap;
+    return true;
   }
 
   void _showMessage(String message) {

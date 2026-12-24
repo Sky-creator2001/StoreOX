@@ -113,7 +113,7 @@ class LabelPrintService {
     if (columns != 1 && columns != 2) {
       throw ArgumentError('Labels across must be 1 or 2.');
     }
-    if (gapMm < 0 || gapMm > 10) {
+    if (columns == 2 && (gapMm < 0 || gapMm > 10)) {
       throw ArgumentError('The label gap must be between 0 and 10 mm.');
     }
     final mediaWidthMm = widthMm * columns + gapMm * (columns - 1);

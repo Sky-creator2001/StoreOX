@@ -29,6 +29,8 @@ class StoreProfile {
     required this.labelPrinterUrl,
     required this.labelWidthMm,
     required this.labelHeightMm,
+    required this.labelColumns,
+    required this.labelGapMm,
     required this.labelOffsetXmm,
     required this.labelOffsetYmm,
   });
@@ -55,6 +57,8 @@ class StoreProfile {
   final String labelPrinterUrl;
   final int labelWidthMm;
   final int labelHeightMm;
+  final int labelColumns;
+  final int labelGapMm;
   final int labelOffsetXmm;
   final int labelOffsetYmm;
 }
@@ -82,6 +86,8 @@ class StoreProfileDraft {
     required this.labelPrinterUrl,
     required this.labelWidthMm,
     required this.labelHeightMm,
+    required this.labelColumns,
+    required this.labelGapMm,
     required this.labelOffsetXmm,
     required this.labelOffsetYmm,
   });
@@ -107,6 +113,8 @@ class StoreProfileDraft {
   final String labelPrinterUrl;
   final int labelWidthMm;
   final int labelHeightMm;
+  final int labelColumns;
+  final int labelGapMm;
   final int labelOffsetXmm;
   final int labelOffsetYmm;
 }
@@ -188,6 +196,8 @@ class StoreProfileRepository {
       labelPrinterUrl: readText('label.printer_url', ''),
       labelWidthMm: readInt('label.width_mm', 50),
       labelHeightMm: readInt('label.height_mm', 30),
+      labelColumns: readInt('label.columns', 1) == 2 ? 2 : 1,
+      labelGapMm: readInt('label.gap_mm', 3).clamp(0, 10),
       labelOffsetXmm: readInt('label.offset_x_mm', 0).clamp(-5, 5),
       labelOffsetYmm: readInt('label.offset_y_mm', 0).clamp(-5, 5),
     );
@@ -229,6 +239,8 @@ class StoreProfileRepository {
         'label.printer_url': draft.labelPrinterUrl.trim(),
         'label.width_mm': draft.labelWidthMm,
         'label.height_mm': draft.labelHeightMm,
+        'label.columns': draft.labelColumns,
+        'label.gap_mm': draft.labelGapMm,
         'label.offset_x_mm': draft.labelOffsetXmm,
         'label.offset_y_mm': draft.labelOffsetYmm,
       };

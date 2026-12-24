@@ -26,16 +26,14 @@ class LabelPrintService {
     required List<BarcodeLabel> labels,
     required int widthMm,
     required int heightMm,
+    int columns = 1,
+    int gapMm = 3,
     int offsetXmm = 0,
     int offsetYmm = 0,
   }) async {
     if (labels.isEmpty) throw ArgumentError('Select at least one product.');
-    if (widthMm < 25 || widthMm > 108 || heightMm < 10 || heightMm > 150) {
-      throw ArgumentError(
-        'Label size must be 25–108 mm wide and 10–150 mm high.',
-      );
-    }
-    final format = _format(widthMm, heightMm);
+    _validateMedia(widthMm, heightMm, columns, gapMm);
+    final format = _format(widthMm, heightMm, columns, gapMm);
     return Printing.directPrintPdf(
       printer: printer,
       name: 'StoreOX barcode labels',
@@ -47,6 +45,8 @@ class LabelPrintService {
         labels: labels,
         widthMm: widthMm,
         heightMm: heightMm,
+        columns: columns,
+        gapMm: gapMm,
         offsetXmm: offsetXmm,
         offsetYmm: offsetYmm,
       ),
@@ -57,90 +57,136 @@ class LabelPrintService {
     required List<BarcodeLabel> labels,
     required int widthMm,
     required int heightMm,
+    int columns = 1,
+    int gapMm = 3,
     int offsetXmm = 0,
     int offsetYmm = 0,
   }) async {
     if (labels.isEmpty) throw ArgumentError('Select at least one product.');
-    if (widthMm < 25 || widthMm > 108 || heightMm < 10 || heightMm > 150) {
-      throw ArgumentError(
-        'Label size must be 25–108 mm wide and 10–150 mm high.',
-      );
-    }
-    final format = _format(widthMm, heightMm);
+    _validateMedia(widthMm, heightMm, columns, gapMm);
+    final format = _format(widthMm, heightMm, columns, gapMm);
+    final labelsToPrint = [
+      for (final label in labels)
+        for (var copy = 0; copy < label.quantity; copy++) label,
+    ];
     final document = pw.Document();
-    for (final label in labels) {
-      for (var copy = 0; copy < label.quantity; copy++) {
-        document.addPage(
-          pw.Page(
-            pageFormat: format,
-            margin: pw.EdgeInsets.all(1 * PdfPageFormat.mm),
-            build: (context) => pw.Transform.translate(
-              offset: PdfPoint(
-                offsetXmm * PdfPageFormat.mm,
-                -offsetYmm * PdfPageFormat.mm,
-              ),
-              child: _label(label, format),
+    for (var start = 0; start < labelsToPrint.length; start += columns) {
+      final row = labelsToPrint.skip(start).take(columns).toList();
+      document.addPage(
+        pw.Page(
+          pageFormat: format,
+          margin: pw.EdgeInsets.zero,
+          build: (context) => pw.Transform.translate(
+            offset: PdfPoint(
+              offsetXmm * PdfPageFormat.mm,
+              -offsetYmm * PdfPageFormat.mm,
+            ),
+            child: pw.Row(
+              mainAxisSize: pw.MainAxisSize.max,
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                for (var column = 0; column < columns; column++) ...[
+                  if (column > 0) pw.SizedBox(width: gapMm * PdfPageFormat.mm),
+                  if (column < row.length)
+                    _label(row[column], widthMm, heightMm)
+                  else
+                    pw.SizedBox(
+                      width: widthMm * PdfPageFormat.mm,
+                      height: heightMm * PdfPageFormat.mm,
+                    ),
+                ],
+              ],
             ),
           ),
-        );
-      }
+        ),
+      );
     }
     return document.save();
   }
 
-  PdfPageFormat _format(int widthMm, int heightMm) => PdfPageFormat(
-    widthMm * PdfPageFormat.mm,
-    heightMm * PdfPageFormat.mm,
-    marginAll: 0,
-  );
+  void _validateMedia(int widthMm, int heightMm, int columns, int gapMm) {
+    if (widthMm < 25 || heightMm < 10 || heightMm > 150) {
+      throw ArgumentError(
+        'Each label must be 25–108 mm wide and 10–150 mm high.',
+      );
+    }
+    if (columns != 1 && columns != 2) {
+      throw ArgumentError('Labels across must be 1 or 2.');
+    }
+    if (gapMm < 0 || gapMm > 10) {
+      throw ArgumentError('The label gap must be between 0 and 10 mm.');
+    }
+    final mediaWidthMm = widthMm * columns + gapMm * (columns - 1);
+    if (mediaWidthMm > 108) {
+      throw ArgumentError(
+        'Sticker width and gap make the media $mediaWidthMm mm wide; the TVS printer supports up to 108 mm print width.',
+      );
+    }
+  }
 
-  pw.Widget _label(BarcodeLabel label, PdfPageFormat format) {
-    final availableHeight = format.height - 2 * PdfPageFormat.mm;
-    return pw.Column(
-      mainAxisAlignment: pw.MainAxisAlignment.center,
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        pw.SizedBox(
-          width: format.width - 4 * PdfPageFormat.mm,
-          child: pw.Text(
-            label.name,
-            maxLines: 1,
-            textAlign: pw.TextAlign.center,
-            overflow: pw.TextOverflow.clip,
-            style: pw.TextStyle(fontSize: availableHeight < 22 ? 7 : 9),
-          ),
-        ),
-        if (label.packSize.isNotEmpty || label.price.isNotEmpty)
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 1),
-            child: pw.Text(
-              [
-                if (label.packSize.isNotEmpty) label.packSize,
-                if (label.price.isNotEmpty) label.price,
-              ].join('  ·  '),
+  PdfPageFormat _format(int widthMm, int heightMm, int columns, int gapMm) =>
+      PdfPageFormat(
+        (widthMm * columns + gapMm * (columns - 1)) * PdfPageFormat.mm,
+        heightMm * PdfPageFormat.mm,
+        marginAll: 0,
+      );
+
+  pw.Widget _label(BarcodeLabel label, int widthMm, int heightMm) {
+    final width = widthMm * PdfPageFormat.mm;
+    final height = heightMm * PdfPageFormat.mm;
+    final availableHeight = height - 2 * PdfPageFormat.mm;
+    return pw.SizedBox(
+      width: width,
+      height: height,
+      child: pw.Padding(
+        padding: pw.EdgeInsets.all(1 * PdfPageFormat.mm),
+        child: pw.Column(
+          mainAxisAlignment: pw.MainAxisAlignment.center,
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
+          children: [
+            pw.SizedBox(
+              width: width - 4 * PdfPageFormat.mm,
+              child: pw.Text(
+                label.name,
+                maxLines: 1,
+                textAlign: pw.TextAlign.center,
+                overflow: pw.TextOverflow.clip,
+                style: pw.TextStyle(fontSize: availableHeight < 22 ? 7 : 9),
+              ),
+            ),
+            if (label.packSize.isNotEmpty || label.price.isNotEmpty)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 1),
+                child: pw.Text(
+                  [
+                    if (label.packSize.isNotEmpty) label.packSize,
+                    if (label.price.isNotEmpty) label.price,
+                  ].join('  ·  '),
+                  maxLines: 1,
+                  style: pw.TextStyle(fontSize: availableHeight < 22 ? 6 : 7),
+                ),
+              ),
+            pw.SizedBox(height: 1 * PdfPageFormat.mm),
+            pw.BarcodeWidget(
+              barcode: pw.Barcode.code128(),
+              data: label.barcode,
+              width: width - 4 * PdfPageFormat.mm,
+              height: (availableHeight * .60).clamp(
+                5 * PdfPageFormat.mm,
+                24 * PdfPageFormat.mm,
+              ),
+              drawText: false,
+              padding: pw.EdgeInsets.zero,
+            ),
+            pw.SizedBox(height: .5 * PdfPageFormat.mm),
+            pw.Text(
+              label.barcode,
               maxLines: 1,
               style: pw.TextStyle(fontSize: availableHeight < 22 ? 6 : 7),
             ),
-          ),
-        pw.SizedBox(height: 1 * PdfPageFormat.mm),
-        pw.BarcodeWidget(
-          barcode: pw.Barcode.code128(),
-          data: label.barcode,
-          width: format.width - 4 * PdfPageFormat.mm,
-          height: (availableHeight * .60).clamp(
-            5 * PdfPageFormat.mm,
-            24 * PdfPageFormat.mm,
-          ),
-          drawText: false,
-          padding: pw.EdgeInsets.zero,
+          ],
         ),
-        pw.SizedBox(height: .5 * PdfPageFormat.mm),
-        pw.Text(
-          label.barcode,
-          maxLines: 1,
-          style: pw.TextStyle(fontSize: availableHeight < 22 ? 6 : 7),
-        ),
-      ],
+      ),
     );
   }
 }

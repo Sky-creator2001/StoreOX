@@ -57,6 +57,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   String _selectedLabelPrinterUrl = '';
   int _labelWidthMm = 50;
   int _labelHeightMm = 30;
+  int _labelColumns = 1;
+  int _labelGapMm = 3;
   int _labelOffsetXmm = 0;
   int _labelOffsetYmm = 0;
   List<Printer> _printers = const [];
@@ -88,6 +90,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _selectedLabelPrinterUrl = widget.profile.labelPrinterUrl;
     _labelWidthMm = widget.profile.labelWidthMm;
     _labelHeightMm = widget.profile.labelHeightMm;
+    _labelColumns = widget.profile.labelColumns;
+    _labelGapMm = widget.profile.labelGapMm;
     _labelOffsetXmm = widget.profile.labelOffsetXmm;
     _labelOffsetYmm = widget.profile.labelOffsetYmm;
     _loadPrinters();
@@ -476,6 +480,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<int>(
+                          key: ValueKey(
+                            'label-width-$_labelColumns-$_labelGapMm',
+                          ),
                           initialValue: _labelWidthMm,
                           decoration: const InputDecoration(
                             labelText: 'Label width',
@@ -483,6 +490,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                             border: OutlineInputBorder(),
                           ),
                           items: const [25, 30, 40, 50, 60, 75, 100, 108]
+                              .where(
+                                (width) =>
+                                    width * _labelColumns +
+                                        _labelGapMm * (_labelColumns - 1) <=
+                                    108,
+                              )
                               .map(
                                 (width) => DropdownMenuItem(
                                   value: width,
@@ -516,6 +529,72 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _labelColumns,
+                          decoration: const InputDecoration(
+                            labelText: 'Labels across the roll',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 1,
+                              child: Text('1 · Single lane'),
+                            ),
+                            DropdownMenuItem(
+                              value: 2,
+                              child: Text('2 · Left and right'),
+                            ),
+                          ],
+                          onChanged: (value) => setState(() {
+                            _labelColumns = value ?? 1;
+                            if (_labelWidthMm * _labelColumns +
+                                    _labelGapMm * (_labelColumns - 1) >
+                                108) {
+                              _labelWidthMm = _labelColumns == 2 ? 50 : 60;
+                            }
+                          }),
+                        ),
+                      ),
+                      if (_labelColumns == 2) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            initialValue: _labelGapMm,
+                            decoration: const InputDecoration(
+                              labelText: 'Gap between stickers',
+                              suffixText: 'mm',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: const [0, 2, 3, 4, 5, 6, 8, 10]
+                                .map(
+                                  (gap) => DropdownMenuItem(
+                                    value: gap,
+                                    child: Text('$gap mm'),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) => setState(() {
+                              _labelGapMm = value ?? 3;
+                              if (_labelWidthMm * 2 + _labelGapMm > 108) {
+                                _labelWidthMm = 40;
+                              }
+                            }),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _labelColumns == 2
+                        ? 'Label width is for one sticker. The app prints a full-width page: ${_labelWidthMm * 2 + _labelGapMm} mm. Set that full media width in the TVS driver.'
+                        : 'Label width is for one sticker. Match the same media size in the TVS driver.',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -743,16 +822,26 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             printer: printer,
             widthMm: _labelWidthMm,
             heightMm: _labelHeightMm,
+            columns: _labelColumns,
+            gapMm: _labelGapMm,
             offsetXmm: _labelOffsetXmm,
             offsetYmm: _labelOffsetYmm,
-            labels: const [
-              BarcodeLabel(
-                name: 'StoreOX test label',
+            labels: [
+              const BarcodeLabel(
+                name: 'StoreOX test left',
                 barcode: 'SOX-TEST-0001',
                 quantity: 1,
                 packSize: '1 kg',
                 price: '₹999.00',
               ),
+              if (_labelColumns == 2)
+                const BarcodeLabel(
+                  name: 'StoreOX test right',
+                  barcode: 'SOX-TEST-0002',
+                  quantity: 1,
+                  packSize: '1 kg',
+                  price: '₹999.00',
+                ),
             ],
           );
       if (mounted) {
@@ -843,6 +932,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               labelPrinterUrl: _selectedLabelPrinterUrl,
               labelWidthMm: _labelWidthMm,
               labelHeightMm: _labelHeightMm,
+              labelColumns: _labelColumns,
+              labelGapMm: _labelGapMm,
               labelOffsetXmm: _labelOffsetXmm,
               labelOffsetYmm: _labelOffsetYmm,
             ),

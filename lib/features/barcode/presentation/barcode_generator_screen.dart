@@ -73,8 +73,11 @@ class _BarcodeGeneratorScreenState
                   'Choose the TVS label printer in Settings before printing.',
                 );
               }
+              final mediaWidth =
+                  value.labelWidthMm * value.labelColumns +
+                  value.labelGapMm * (value.labelColumns - 1);
               return _info(
-                'Label size: ${value.labelWidthMm} × ${value.labelHeightMm} mm · Offset ${value.labelOffsetXmm} mm horizontally, ${value.labelOffsetYmm} mm vertically.',
+                'Sticker: ${value.labelWidthMm} × ${value.labelHeightMm} mm · ${value.labelColumns} across · Media width $mediaWidth mm · Offset ${value.labelOffsetXmm} mm horizontally, ${value.labelOffsetYmm} mm vertically.',
               );
             },
           ),
@@ -240,6 +243,8 @@ class _BarcodeGeneratorScreenState
         selected,
         profile.labelWidthMm,
         profile.labelHeightMm,
+        profile.labelColumns,
+        profile.labelGapMm,
         profile.labelOffsetXmm,
         profile.labelOffsetYmm,
       );
@@ -255,6 +260,8 @@ class _BarcodeGeneratorScreenState
     List<BarcodeLabel> labels,
     int widthMm,
     int heightMm,
+    int columns,
+    int gapMm,
     int offsetXmm,
     int offsetYmm,
   ) async {
@@ -272,6 +279,8 @@ class _BarcodeGeneratorScreenState
                   labels: labels,
                   widthMm: widthMm,
                   heightMm: heightMm,
+                  columns: columns,
+                  gapMm: gapMm,
                   offsetXmm: offsetXmm,
                   offsetYmm: offsetYmm,
                 ),
@@ -304,6 +313,8 @@ class _BarcodeGeneratorScreenState
             labels: labels,
             widthMm: widthMm,
             heightMm: heightMm,
+            columns: columns,
+            gapMm: gapMm,
             offsetXmm: offsetXmm,
             offsetYmm: offsetYmm,
           );

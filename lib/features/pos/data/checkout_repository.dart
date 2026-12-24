@@ -116,6 +116,7 @@ class CheckoutRepository {
       final includesGst =
           settingText('tax.price_mode', 'inclusive') == 'inclusive';
       var subtotalPaise = 0;
+      var mrpDiscountPaise = 0;
       var taxablePaise = 0;
       var cgstPaise = 0;
       var sgstPaise = 0;
@@ -128,15 +129,22 @@ class CheckoutRepository {
         final calculation = _taxCalculator.calculateLine(
           sellingPricePaise: product.product.sellingPricePaise,
           quantityBaseUnits: quantity,
-          quantityScale:
-              product.product.packQuantityBaseUnits ??
-              product.product.quantityScale,
+          quantityScale: product.packQuantityBaseUnits,
           gstRateBps: product.product.gstRateBps,
           gstEnabled: store.gstMode == 'gst',
           priceIncludesGst: includesGst,
         );
         lineCalculations[product] = calculation;
         subtotalPaise += calculation.subtotalPaise;
+        final packQuantity = product.packQuantityBaseUnits;
+        final packCount = quantity ~/ packQuantity;
+        final lineDiscount =
+            (product.mrpPaise - product.product.sellingPricePaise).clamp(
+              0,
+              1 << 31,
+            ) *
+            packCount;
+        mrpDiscountPaise += lineDiscount;
         taxablePaise += calculation.taxablePaise;
         cgstPaise += calculation.cgstPaise;
         sgstPaise += calculation.sgstPaise;
@@ -167,6 +175,7 @@ class CheckoutRepository {
               storeId: storeId,
               invoiceNumber: invoiceNumber,
               subtotalPaise: subtotalPaise,
+              discountPaise: Value(mrpDiscountPaise),
               taxablePaise: Value(taxablePaise),
               cgstPaise: Value(cgstPaise),
               sgstPaise: Value(sgstPaise),
@@ -196,6 +205,14 @@ class CheckoutRepository {
                 ),
                 quantityBaseUnits: quantity,
                 unitPricePaise: product.product.sellingPricePaise,
+                mrpPaiseSnapshot: Value(product.mrpPaise),
+                discountPaise: Value(
+                  (product.mrpPaise - product.product.sellingPricePaise).clamp(
+                        0,
+                        1 << 31,
+                      ) *
+                      (quantity ~/ product.packQuantityBaseUnits),
+                ),
                 gstRateBps: Value(
                   store.gstMode == 'gst' ? product.product.gstRateBps : null,
                 ),

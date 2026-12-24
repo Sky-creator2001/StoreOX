@@ -2863,6 +2863,18 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _mrpPaiseMeta = const VerificationMeta(
+    'mrpPaise',
+  );
+  @override
+  late final GeneratedColumn<int> mrpPaise = GeneratedColumn<int>(
+    'mrp_paise',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _costPricePaiseMeta = const VerificationMeta(
     'costPricePaise',
   );
@@ -2949,6 +2961,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     quantityScale,
     packQuantityBaseUnits,
     sellingPricePaise,
+    mrpPaise,
     costPricePaise,
     gstRateBps,
     trackStock,
@@ -3047,6 +3060,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     } else if (isInserting) {
       context.missing(_sellingPricePaiseMeta);
     }
+    if (data.containsKey('mrp_paise')) {
+      context.handle(
+        _mrpPaiseMeta,
+        mrpPaise.isAcceptableOrUnknown(data['mrp_paise']!, _mrpPaiseMeta),
+      );
+    }
     if (data.containsKey('cost_price_paise')) {
       context.handle(
         _costPricePaiseMeta,
@@ -3142,6 +3161,10 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         DriftSqlType.int,
         data['${effectivePrefix}selling_price_paise'],
       )!,
+      mrpPaise: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}mrp_paise'],
+      )!,
       costPricePaise: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}cost_price_paise'],
@@ -3186,6 +3209,7 @@ class Product extends DataClass implements Insertable<Product> {
   final int quantityScale;
   final int? packQuantityBaseUnits;
   final int sellingPricePaise;
+  final int mrpPaise;
   final int? costPricePaise;
   final int? gstRateBps;
   final bool trackStock;
@@ -3203,6 +3227,7 @@ class Product extends DataClass implements Insertable<Product> {
     required this.quantityScale,
     this.packQuantityBaseUnits,
     required this.sellingPricePaise,
+    required this.mrpPaise,
     this.costPricePaise,
     this.gstRateBps,
     required this.trackStock,
@@ -3229,6 +3254,7 @@ class Product extends DataClass implements Insertable<Product> {
       map['pack_quantity_base_units'] = Variable<int>(packQuantityBaseUnits);
     }
     map['selling_price_paise'] = Variable<int>(sellingPricePaise);
+    map['mrp_paise'] = Variable<int>(mrpPaise);
     if (!nullToAbsent || costPricePaise != null) {
       map['cost_price_paise'] = Variable<int>(costPricePaise);
     }
@@ -3258,6 +3284,7 @@ class Product extends DataClass implements Insertable<Product> {
           ? const Value.absent()
           : Value(packQuantityBaseUnits),
       sellingPricePaise: Value(sellingPricePaise),
+      mrpPaise: Value(mrpPaise),
       costPricePaise: costPricePaise == null && nullToAbsent
           ? const Value.absent()
           : Value(costPricePaise),
@@ -3289,6 +3316,7 @@ class Product extends DataClass implements Insertable<Product> {
         json['packQuantityBaseUnits'],
       ),
       sellingPricePaise: serializer.fromJson<int>(json['sellingPricePaise']),
+      mrpPaise: serializer.fromJson<int>(json['mrpPaise']),
       costPricePaise: serializer.fromJson<int?>(json['costPricePaise']),
       gstRateBps: serializer.fromJson<int?>(json['gstRateBps']),
       trackStock: serializer.fromJson<bool>(json['trackStock']),
@@ -3311,6 +3339,7 @@ class Product extends DataClass implements Insertable<Product> {
       'quantityScale': serializer.toJson<int>(quantityScale),
       'packQuantityBaseUnits': serializer.toJson<int?>(packQuantityBaseUnits),
       'sellingPricePaise': serializer.toJson<int>(sellingPricePaise),
+      'mrpPaise': serializer.toJson<int>(mrpPaise),
       'costPricePaise': serializer.toJson<int?>(costPricePaise),
       'gstRateBps': serializer.toJson<int?>(gstRateBps),
       'trackStock': serializer.toJson<bool>(trackStock),
@@ -3331,6 +3360,7 @@ class Product extends DataClass implements Insertable<Product> {
     int? quantityScale,
     Value<int?> packQuantityBaseUnits = const Value.absent(),
     int? sellingPricePaise,
+    int? mrpPaise,
     Value<int?> costPricePaise = const Value.absent(),
     Value<int?> gstRateBps = const Value.absent(),
     bool? trackStock,
@@ -3350,6 +3380,7 @@ class Product extends DataClass implements Insertable<Product> {
         ? packQuantityBaseUnits.value
         : this.packQuantityBaseUnits,
     sellingPricePaise: sellingPricePaise ?? this.sellingPricePaise,
+    mrpPaise: mrpPaise ?? this.mrpPaise,
     costPricePaise: costPricePaise.present
         ? costPricePaise.value
         : this.costPricePaise,
@@ -3381,6 +3412,7 @@ class Product extends DataClass implements Insertable<Product> {
       sellingPricePaise: data.sellingPricePaise.present
           ? data.sellingPricePaise.value
           : this.sellingPricePaise,
+      mrpPaise: data.mrpPaise.present ? data.mrpPaise.value : this.mrpPaise,
       costPricePaise: data.costPricePaise.present
           ? data.costPricePaise.value
           : this.costPricePaise,
@@ -3409,6 +3441,7 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('quantityScale: $quantityScale, ')
           ..write('packQuantityBaseUnits: $packQuantityBaseUnits, ')
           ..write('sellingPricePaise: $sellingPricePaise, ')
+          ..write('mrpPaise: $mrpPaise, ')
           ..write('costPricePaise: $costPricePaise, ')
           ..write('gstRateBps: $gstRateBps, ')
           ..write('trackStock: $trackStock, ')
@@ -3431,6 +3464,7 @@ class Product extends DataClass implements Insertable<Product> {
     quantityScale,
     packQuantityBaseUnits,
     sellingPricePaise,
+    mrpPaise,
     costPricePaise,
     gstRateBps,
     trackStock,
@@ -3452,6 +3486,7 @@ class Product extends DataClass implements Insertable<Product> {
           other.quantityScale == this.quantityScale &&
           other.packQuantityBaseUnits == this.packQuantityBaseUnits &&
           other.sellingPricePaise == this.sellingPricePaise &&
+          other.mrpPaise == this.mrpPaise &&
           other.costPricePaise == this.costPricePaise &&
           other.gstRateBps == this.gstRateBps &&
           other.trackStock == this.trackStock &&
@@ -3471,6 +3506,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<int> quantityScale;
   final Value<int?> packQuantityBaseUnits;
   final Value<int> sellingPricePaise;
+  final Value<int> mrpPaise;
   final Value<int?> costPricePaise;
   final Value<int?> gstRateBps;
   final Value<bool> trackStock;
@@ -3489,6 +3525,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.quantityScale = const Value.absent(),
     this.packQuantityBaseUnits = const Value.absent(),
     this.sellingPricePaise = const Value.absent(),
+    this.mrpPaise = const Value.absent(),
     this.costPricePaise = const Value.absent(),
     this.gstRateBps = const Value.absent(),
     this.trackStock = const Value.absent(),
@@ -3508,6 +3545,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.quantityScale = const Value.absent(),
     this.packQuantityBaseUnits = const Value.absent(),
     required int sellingPricePaise,
+    this.mrpPaise = const Value.absent(),
     this.costPricePaise = const Value.absent(),
     this.gstRateBps = const Value.absent(),
     this.trackStock = const Value.absent(),
@@ -3533,6 +3571,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<int>? quantityScale,
     Expression<int>? packQuantityBaseUnits,
     Expression<int>? sellingPricePaise,
+    Expression<int>? mrpPaise,
     Expression<int>? costPricePaise,
     Expression<int>? gstRateBps,
     Expression<bool>? trackStock,
@@ -3553,6 +3592,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (packQuantityBaseUnits != null)
         'pack_quantity_base_units': packQuantityBaseUnits,
       if (sellingPricePaise != null) 'selling_price_paise': sellingPricePaise,
+      if (mrpPaise != null) 'mrp_paise': mrpPaise,
       if (costPricePaise != null) 'cost_price_paise': costPricePaise,
       if (gstRateBps != null) 'gst_rate_bps': gstRateBps,
       if (trackStock != null) 'track_stock': trackStock,
@@ -3574,6 +3614,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Value<int>? quantityScale,
     Value<int?>? packQuantityBaseUnits,
     Value<int>? sellingPricePaise,
+    Value<int>? mrpPaise,
     Value<int?>? costPricePaise,
     Value<int?>? gstRateBps,
     Value<bool>? trackStock,
@@ -3594,6 +3635,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       packQuantityBaseUnits:
           packQuantityBaseUnits ?? this.packQuantityBaseUnits,
       sellingPricePaise: sellingPricePaise ?? this.sellingPricePaise,
+      mrpPaise: mrpPaise ?? this.mrpPaise,
       costPricePaise: costPricePaise ?? this.costPricePaise,
       gstRateBps: gstRateBps ?? this.gstRateBps,
       trackStock: trackStock ?? this.trackStock,
@@ -3639,6 +3681,9 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     if (sellingPricePaise.present) {
       map['selling_price_paise'] = Variable<int>(sellingPricePaise.value);
     }
+    if (mrpPaise.present) {
+      map['mrp_paise'] = Variable<int>(mrpPaise.value);
+    }
     if (costPricePaise.present) {
       map['cost_price_paise'] = Variable<int>(costPricePaise.value);
     }
@@ -3676,6 +3721,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('quantityScale: $quantityScale, ')
           ..write('packQuantityBaseUnits: $packQuantityBaseUnits, ')
           ..write('sellingPricePaise: $sellingPricePaise, ')
+          ..write('mrpPaise: $mrpPaise, ')
           ..write('costPricePaise: $costPricePaise, ')
           ..write('gstRateBps: $gstRateBps, ')
           ..write('trackStock: $trackStock, ')
@@ -6129,6 +6175,17 @@ class $SaleItemsTable extends SaleItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _mrpPaiseSnapshotMeta = const VerificationMeta(
+    'mrpPaiseSnapshot',
+  );
+  @override
+  late final GeneratedColumn<int> mrpPaiseSnapshot = GeneratedColumn<int>(
+    'mrp_paise_snapshot',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _overridePricePaiseMeta =
       const VerificationMeta('overridePricePaise');
   @override
@@ -6243,6 +6300,7 @@ class $SaleItemsTable extends SaleItems
     packQuantityBaseUnitsSnapshot,
     quantityBaseUnits,
     unitPricePaise,
+    mrpPaiseSnapshot,
     overridePricePaise,
     overrideReason,
     discountPaise,
@@ -6353,6 +6411,15 @@ class $SaleItemsTable extends SaleItems
       );
     } else if (isInserting) {
       context.missing(_unitPricePaiseMeta);
+    }
+    if (data.containsKey('mrp_paise_snapshot')) {
+      context.handle(
+        _mrpPaiseSnapshotMeta,
+        mrpPaiseSnapshot.isAcceptableOrUnknown(
+          data['mrp_paise_snapshot']!,
+          _mrpPaiseSnapshotMeta,
+        ),
+      );
     }
     if (data.containsKey('override_price_paise')) {
       context.handle(
@@ -6479,6 +6546,10 @@ class $SaleItemsTable extends SaleItems
         DriftSqlType.int,
         data['${effectivePrefix}unit_price_paise'],
       )!,
+      mrpPaiseSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}mrp_paise_snapshot'],
+      ),
       overridePricePaise: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}override_price_paise'],
@@ -6535,6 +6606,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
   final int? packQuantityBaseUnitsSnapshot;
   final int quantityBaseUnits;
   final int unitPricePaise;
+  final int? mrpPaiseSnapshot;
   final int? overridePricePaise;
   final String? overrideReason;
   final int discountPaise;
@@ -6555,6 +6627,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     this.packQuantityBaseUnitsSnapshot,
     required this.quantityBaseUnits,
     required this.unitPricePaise,
+    this.mrpPaiseSnapshot,
     this.overridePricePaise,
     this.overrideReason,
     required this.discountPaise,
@@ -6586,6 +6659,9 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     }
     map['quantity_base_units'] = Variable<int>(quantityBaseUnits);
     map['unit_price_paise'] = Variable<int>(unitPricePaise);
+    if (!nullToAbsent || mrpPaiseSnapshot != null) {
+      map['mrp_paise_snapshot'] = Variable<int>(mrpPaiseSnapshot);
+    }
     if (!nullToAbsent || overridePricePaise != null) {
       map['override_price_paise'] = Variable<int>(overridePricePaise);
     }
@@ -6623,6 +6699,9 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
           : Value(packQuantityBaseUnitsSnapshot),
       quantityBaseUnits: Value(quantityBaseUnits),
       unitPricePaise: Value(unitPricePaise),
+      mrpPaiseSnapshot: mrpPaiseSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mrpPaiseSnapshot),
       overridePricePaise: overridePricePaise == null && nullToAbsent
           ? const Value.absent()
           : Value(overridePricePaise),
@@ -6661,6 +6740,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       ),
       quantityBaseUnits: serializer.fromJson<int>(json['quantityBaseUnits']),
       unitPricePaise: serializer.fromJson<int>(json['unitPricePaise']),
+      mrpPaiseSnapshot: serializer.fromJson<int?>(json['mrpPaiseSnapshot']),
       overridePricePaise: serializer.fromJson<int?>(json['overridePricePaise']),
       overrideReason: serializer.fromJson<String?>(json['overrideReason']),
       discountPaise: serializer.fromJson<int>(json['discountPaise']),
@@ -6688,6 +6768,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       ),
       'quantityBaseUnits': serializer.toJson<int>(quantityBaseUnits),
       'unitPricePaise': serializer.toJson<int>(unitPricePaise),
+      'mrpPaiseSnapshot': serializer.toJson<int?>(mrpPaiseSnapshot),
       'overridePricePaise': serializer.toJson<int?>(overridePricePaise),
       'overrideReason': serializer.toJson<String?>(overrideReason),
       'discountPaise': serializer.toJson<int>(discountPaise),
@@ -6711,6 +6792,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     Value<int?> packQuantityBaseUnitsSnapshot = const Value.absent(),
     int? quantityBaseUnits,
     int? unitPricePaise,
+    Value<int?> mrpPaiseSnapshot = const Value.absent(),
     Value<int?> overridePricePaise = const Value.absent(),
     Value<String?> overrideReason = const Value.absent(),
     int? discountPaise,
@@ -6733,6 +6815,9 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
         : this.packQuantityBaseUnitsSnapshot,
     quantityBaseUnits: quantityBaseUnits ?? this.quantityBaseUnits,
     unitPricePaise: unitPricePaise ?? this.unitPricePaise,
+    mrpPaiseSnapshot: mrpPaiseSnapshot.present
+        ? mrpPaiseSnapshot.value
+        : this.mrpPaiseSnapshot,
     overridePricePaise: overridePricePaise.present
         ? overridePricePaise.value
         : this.overridePricePaise,
@@ -6771,6 +6856,9 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       unitPricePaise: data.unitPricePaise.present
           ? data.unitPricePaise.value
           : this.unitPricePaise,
+      mrpPaiseSnapshot: data.mrpPaiseSnapshot.present
+          ? data.mrpPaiseSnapshot.value
+          : this.mrpPaiseSnapshot,
       overridePricePaise: data.overridePricePaise.present
           ? data.overridePricePaise.value
           : this.overridePricePaise,
@@ -6810,6 +6898,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
           )
           ..write('quantityBaseUnits: $quantityBaseUnits, ')
           ..write('unitPricePaise: $unitPricePaise, ')
+          ..write('mrpPaiseSnapshot: $mrpPaiseSnapshot, ')
           ..write('overridePricePaise: $overridePricePaise, ')
           ..write('overrideReason: $overrideReason, ')
           ..write('discountPaise: $discountPaise, ')
@@ -6835,6 +6924,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     packQuantityBaseUnitsSnapshot,
     quantityBaseUnits,
     unitPricePaise,
+    mrpPaiseSnapshot,
     overridePricePaise,
     overrideReason,
     discountPaise,
@@ -6860,6 +6950,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
               this.packQuantityBaseUnitsSnapshot &&
           other.quantityBaseUnits == this.quantityBaseUnits &&
           other.unitPricePaise == this.unitPricePaise &&
+          other.mrpPaiseSnapshot == this.mrpPaiseSnapshot &&
           other.overridePricePaise == this.overridePricePaise &&
           other.overrideReason == this.overrideReason &&
           other.discountPaise == this.discountPaise &&
@@ -6882,6 +6973,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
   final Value<int?> packQuantityBaseUnitsSnapshot;
   final Value<int> quantityBaseUnits;
   final Value<int> unitPricePaise;
+  final Value<int?> mrpPaiseSnapshot;
   final Value<int?> overridePricePaise;
   final Value<String?> overrideReason;
   final Value<int> discountPaise;
@@ -6903,6 +6995,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     this.packQuantityBaseUnitsSnapshot = const Value.absent(),
     this.quantityBaseUnits = const Value.absent(),
     this.unitPricePaise = const Value.absent(),
+    this.mrpPaiseSnapshot = const Value.absent(),
     this.overridePricePaise = const Value.absent(),
     this.overrideReason = const Value.absent(),
     this.discountPaise = const Value.absent(),
@@ -6925,6 +7018,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     this.packQuantityBaseUnitsSnapshot = const Value.absent(),
     required int quantityBaseUnits,
     required int unitPricePaise,
+    this.mrpPaiseSnapshot = const Value.absent(),
     this.overridePricePaise = const Value.absent(),
     this.overrideReason = const Value.absent(),
     this.discountPaise = const Value.absent(),
@@ -6955,6 +7049,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     Expression<int>? packQuantityBaseUnitsSnapshot,
     Expression<int>? quantityBaseUnits,
     Expression<int>? unitPricePaise,
+    Expression<int>? mrpPaiseSnapshot,
     Expression<int>? overridePricePaise,
     Expression<String>? overrideReason,
     Expression<int>? discountPaise,
@@ -6979,6 +7074,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
         'pack_quantity_base_units_snapshot': packQuantityBaseUnitsSnapshot,
       if (quantityBaseUnits != null) 'quantity_base_units': quantityBaseUnits,
       if (unitPricePaise != null) 'unit_price_paise': unitPricePaise,
+      if (mrpPaiseSnapshot != null) 'mrp_paise_snapshot': mrpPaiseSnapshot,
       if (overridePricePaise != null)
         'override_price_paise': overridePricePaise,
       if (overrideReason != null) 'override_reason': overrideReason,
@@ -7004,6 +7100,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     Value<int?>? packQuantityBaseUnitsSnapshot,
     Value<int>? quantityBaseUnits,
     Value<int>? unitPricePaise,
+    Value<int?>? mrpPaiseSnapshot,
     Value<int?>? overridePricePaise,
     Value<String?>? overrideReason,
     Value<int>? discountPaise,
@@ -7027,6 +7124,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
           packQuantityBaseUnitsSnapshot ?? this.packQuantityBaseUnitsSnapshot,
       quantityBaseUnits: quantityBaseUnits ?? this.quantityBaseUnits,
       unitPricePaise: unitPricePaise ?? this.unitPricePaise,
+      mrpPaiseSnapshot: mrpPaiseSnapshot ?? this.mrpPaiseSnapshot,
       overridePricePaise: overridePricePaise ?? this.overridePricePaise,
       overrideReason: overrideReason ?? this.overrideReason,
       discountPaise: discountPaise ?? this.discountPaise,
@@ -7077,6 +7175,9 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     if (unitPricePaise.present) {
       map['unit_price_paise'] = Variable<int>(unitPricePaise.value);
     }
+    if (mrpPaiseSnapshot.present) {
+      map['mrp_paise_snapshot'] = Variable<int>(mrpPaiseSnapshot.value);
+    }
     if (overridePricePaise.present) {
       map['override_price_paise'] = Variable<int>(overridePricePaise.value);
     }
@@ -7125,6 +7226,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
           )
           ..write('quantityBaseUnits: $quantityBaseUnits, ')
           ..write('unitPricePaise: $unitPricePaise, ')
+          ..write('mrpPaiseSnapshot: $mrpPaiseSnapshot, ')
           ..write('overridePricePaise: $overridePricePaise, ')
           ..write('overrideReason: $overrideReason, ')
           ..write('discountPaise: $discountPaise, ')
@@ -12962,6 +13064,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<int> quantityScale,
   Value<int?> packQuantityBaseUnits,
   required int sellingPricePaise,
+  Value<int> mrpPaise,
   Value<int?> costPricePaise,
   Value<int?> gstRateBps,
   Value<bool> trackStock,
@@ -12981,6 +13084,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<int> quantityScale,
   Value<int?> packQuantityBaseUnits,
   Value<int> sellingPricePaise,
+  Value<int> mrpPaise,
   Value<int?> costPricePaise,
   Value<int?> gstRateBps,
   Value<bool> trackStock,
@@ -13152,6 +13256,11 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<int> get sellingPricePaise => $composableBuilder(
     column: $table.sellingPricePaise,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get mrpPaise => $composableBuilder(
+    column: $table.mrpPaise,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13381,6 +13490,11 @@ class $$ProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get mrpPaise => $composableBuilder(
+    column: $table.mrpPaise,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get costPricePaise => $composableBuilder(
     column: $table.costPricePaise,
     builder: (column) => ColumnOrderings(column),
@@ -13498,6 +13612,9 @@ class $$ProductsTableAnnotationComposer
     column: $table.sellingPricePaise,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get mrpPaise =>
+      $composableBuilder(column: $table.mrpPaise, builder: (column) => column);
 
   GeneratedColumn<int> get costPricePaise => $composableBuilder(
     column: $table.costPricePaise,
@@ -13715,6 +13832,7 @@ class $$ProductsTableTableManager
                 Value<int> quantityScale = const Value.absent(),
                 Value<int?> packQuantityBaseUnits = const Value.absent(),
                 Value<int> sellingPricePaise = const Value.absent(),
+                Value<int> mrpPaise = const Value.absent(),
                 Value<int?> costPricePaise = const Value.absent(),
                 Value<int?> gstRateBps = const Value.absent(),
                 Value<bool> trackStock = const Value.absent(),
@@ -13733,6 +13851,7 @@ class $$ProductsTableTableManager
                 quantityScale: quantityScale,
                 packQuantityBaseUnits: packQuantityBaseUnits,
                 sellingPricePaise: sellingPricePaise,
+                mrpPaise: mrpPaise,
                 costPricePaise: costPricePaise,
                 gstRateBps: gstRateBps,
                 trackStock: trackStock,
@@ -13753,6 +13872,7 @@ class $$ProductsTableTableManager
                 Value<int> quantityScale = const Value.absent(),
                 Value<int?> packQuantityBaseUnits = const Value.absent(),
                 required int sellingPricePaise,
+                Value<int> mrpPaise = const Value.absent(),
                 Value<int?> costPricePaise = const Value.absent(),
                 Value<int?> gstRateBps = const Value.absent(),
                 Value<bool> trackStock = const Value.absent(),
@@ -13771,6 +13891,7 @@ class $$ProductsTableTableManager
                 quantityScale: quantityScale,
                 packQuantityBaseUnits: packQuantityBaseUnits,
                 sellingPricePaise: sellingPricePaise,
+                mrpPaise: mrpPaise,
                 costPricePaise: costPricePaise,
                 gstRateBps: gstRateBps,
                 trackStock: trackStock,
@@ -16200,6 +16321,7 @@ typedef $$SaleItemsTableCreateCompanionBuilder = SaleItemsCompanion Function({
   Value<int?> packQuantityBaseUnitsSnapshot,
   required int quantityBaseUnits,
   required int unitPricePaise,
+  Value<int?> mrpPaiseSnapshot,
   Value<int?> overridePricePaise,
   Value<String?> overrideReason,
   Value<int> discountPaise,
@@ -16222,6 +16344,7 @@ typedef $$SaleItemsTableUpdateCompanionBuilder = SaleItemsCompanion Function({
   Value<int?> packQuantityBaseUnitsSnapshot,
   Value<int> quantityBaseUnits,
   Value<int> unitPricePaise,
+  Value<int?> mrpPaiseSnapshot,
   Value<int?> overridePricePaise,
   Value<String?> overrideReason,
   Value<int> discountPaise,
@@ -16331,6 +16454,11 @@ class $$SaleItemsTableFilterComposer
 
   ColumnFilters<int> get unitPricePaise => $composableBuilder(
     column: $table.unitPricePaise,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get mrpPaiseSnapshot => $composableBuilder(
+    column: $table.mrpPaiseSnapshot,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16493,6 +16621,11 @@ class $$SaleItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get mrpPaiseSnapshot => $composableBuilder(
+    column: $table.mrpPaiseSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get overridePricePaise => $composableBuilder(
     column: $table.overridePricePaise,
     builder: (column) => ColumnOrderings(column),
@@ -16650,6 +16783,11 @@ class $$SaleItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get mrpPaiseSnapshot => $composableBuilder(
+    column: $table.mrpPaiseSnapshot,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get overridePricePaise => $composableBuilder(
     column: $table.overridePricePaise,
     builder: (column) => column,
@@ -16798,6 +16936,7 @@ class $$SaleItemsTableTableManager
                     const Value.absent(),
                 Value<int> quantityBaseUnits = const Value.absent(),
                 Value<int> unitPricePaise = const Value.absent(),
+                Value<int?> mrpPaiseSnapshot = const Value.absent(),
                 Value<int?> overridePricePaise = const Value.absent(),
                 Value<String?> overrideReason = const Value.absent(),
                 Value<int> discountPaise = const Value.absent(),
@@ -16819,6 +16958,7 @@ class $$SaleItemsTableTableManager
                 packQuantityBaseUnitsSnapshot: packQuantityBaseUnitsSnapshot,
                 quantityBaseUnits: quantityBaseUnits,
                 unitPricePaise: unitPricePaise,
+                mrpPaiseSnapshot: mrpPaiseSnapshot,
                 overridePricePaise: overridePricePaise,
                 overrideReason: overrideReason,
                 discountPaise: discountPaise,
@@ -16843,6 +16983,7 @@ class $$SaleItemsTableTableManager
                     const Value.absent(),
                 required int quantityBaseUnits,
                 required int unitPricePaise,
+                Value<int?> mrpPaiseSnapshot = const Value.absent(),
                 Value<int?> overridePricePaise = const Value.absent(),
                 Value<String?> overrideReason = const Value.absent(),
                 Value<int> discountPaise = const Value.absent(),
@@ -16864,6 +17005,7 @@ class $$SaleItemsTableTableManager
                 packQuantityBaseUnitsSnapshot: packQuantityBaseUnitsSnapshot,
                 quantityBaseUnits: quantityBaseUnits,
                 unitPricePaise: unitPricePaise,
+                mrpPaiseSnapshot: mrpPaiseSnapshot,
                 overridePricePaise: overridePricePaise,
                 overrideReason: overrideReason,
                 discountPaise: discountPaise,

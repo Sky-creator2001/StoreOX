@@ -35,7 +35,7 @@ class StoreOxDatabase extends _$StoreOxDatabase {
   StoreOxDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -46,6 +46,16 @@ class StoreOxDatabase extends _$StoreOxDatabase {
         await migrator.addColumn(
           saleItems,
           saleItems.packQuantityBaseUnitsSnapshot,
+        );
+      }
+      if (from < 3) {
+        await migrator.addColumn(products, products.mrpPaise);
+        await migrator.addColumn(saleItems, saleItems.mrpPaiseSnapshot);
+        await customStatement(
+          'UPDATE products SET mrp_paise = selling_price_paise WHERE mrp_paise = 0',
+        );
+        await customStatement(
+          'UPDATE sale_items SET mrp_paise_snapshot = unit_price_paise WHERE mrp_paise_snapshot IS NULL',
         );
       }
     },

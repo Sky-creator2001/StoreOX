@@ -14,6 +14,8 @@ class ProductCatalogEntry {
 
   int get packQuantityBaseUnits =>
       product.packQuantityBaseUnits ?? product.quantityScale;
+  int get mrpPaise =>
+      product.mrpPaise > 0 ? product.mrpPaise : product.sellingPricePaise;
 
   String get packSizeLabel {
     final amount = packQuantityBaseUnits / product.quantityScale;
@@ -36,6 +38,7 @@ class ProductDraft {
     required this.quantityScale,
     required this.packQuantityBaseUnits,
     required this.sellingPricePaise,
+    required this.mrpPaise,
     this.costPricePaise,
     this.gstRateBps,
     this.initialStockBaseUnits = 0,
@@ -49,6 +52,7 @@ class ProductDraft {
   final int quantityScale;
   final int packQuantityBaseUnits;
   final int sellingPricePaise;
+  final int mrpPaise;
   final int? costPricePaise;
   final int? gstRateBps;
   final int initialStockBaseUnits;
@@ -134,6 +138,7 @@ class ProductRepository {
         quantityScale: Value(draft.quantityScale),
         packQuantityBaseUnits: Value(draft.packQuantityBaseUnits),
         sellingPricePaise: draft.sellingPricePaise,
+        mrpPaise: Value(draft.mrpPaise),
         costPricePaise: Value(draft.costPricePaise),
         gstRateBps: Value(draft.gstRateBps),
         trackStock: const Value(true),
@@ -210,6 +215,7 @@ class ProductRepository {
         'barcode': barcode,
         'unit': draft.unitCode,
         'selling_price_paise': draft.sellingPricePaise,
+        'mrp_paise': draft.mrpPaise,
         'cost_price_paise': draft.costPricePaise,
         'gst_rate_bps': draft.gstRateBps,
       };
@@ -231,6 +237,7 @@ class ProductRepository {
                         'name': previous.name,
                         'sku': previous.sku,
                         'selling_price_paise': previous.sellingPricePaise,
+                        'mrp_paise': previous.mrpPaise,
                         'cost_price_paise': previous.costPricePaise,
                         'gst_rate_bps': previous.gstRateBps,
                       }),
@@ -241,7 +248,8 @@ class ProductRepository {
             ),
           );
       if (previous != null &&
-          previous.sellingPricePaise != draft.sellingPricePaise) {
+          (previous.sellingPricePaise != draft.sellingPricePaise ||
+              previous.mrpPaise != draft.mrpPaise)) {
         await _database
             .into(_database.auditLog)
             .insert(
@@ -254,10 +262,14 @@ class ProductRepository {
                 beforeJson: Value(
                   jsonEncode({
                     'selling_price_paise': previous.sellingPricePaise,
+                    'mrp_paise': previous.mrpPaise,
                   }),
                 ),
                 afterJson: Value(
-                  jsonEncode({'selling_price_paise': draft.sellingPricePaise}),
+                  jsonEncode({
+                    'selling_price_paise': draft.sellingPricePaise,
+                    'mrp_paise': draft.mrpPaise,
+                  }),
                 ),
                 reason: const Value(
                   'Selling price updated in product catalogue',

@@ -162,8 +162,14 @@ class ReceiptPrintService {
           return _ReceiptLine(
             name: item.productNameSnapshot,
             quantityLabel: quantityLabel,
+            mrpPaise: item.mrpPaiseSnapshot ?? item.unitPricePaise,
             unitPricePaise: item.unitPricePaise,
             totalPaise: item.lineTotalPaise,
+            discountPaise:
+                ((item.mrpPaiseSnapshot ?? item.unitPricePaise) -
+                        item.unitPricePaise)
+                    .clamp(0, 1 << 31) *
+                (item.quantityBaseUnits ~/ packSize),
           );
         })
         .toList(growable: false);
@@ -184,7 +190,10 @@ class ReceiptPrintService {
           invoiceNumber: sale.invoiceNumber,
           date: date,
           lines: lines,
-          subtotalPaise: sale.subtotalPaise,
+          discountPaise: lines.fold<int>(
+            0,
+            (sum, line) => sum + line.discountPaise,
+          ),
           taxablePaise: sale.taxablePaise,
           cgstPaise: sale.cgstPaise,
           sgstPaise: sale.sgstPaise,
@@ -221,7 +230,7 @@ class ReceiptPrintService {
     required String invoiceNumber,
     required DateTime date,
     required List<_ReceiptLine> lines,
-    required int subtotalPaise,
+    required int discountPaise,
     required int taxablePaise,
     required int cgstPaise,
     required int sgstPaise,
@@ -288,7 +297,7 @@ class ReceiptPrintService {
             children: [
               pw.Expanded(
                 child: pw.Text(
-                  '${line.quantityLabel} × ${_money(line.unitPricePaise)}',
+                  line.quantityLabel,
                   style: const pw.TextStyle(fontSize: 9),
                 ),
               ),
@@ -298,10 +307,17 @@ class ReceiptPrintService {
               ),
             ],
           ),
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 1),
+            child: pw.Text(
+              'MRP ${_money(line.mrpPaise)}   SP ${_money(line.unitPricePaise)}',
+              style: const pw.TextStyle(fontSize: 8),
+            ),
+          ),
           pw.SizedBox(height: 4),
         ],
         _dottedLine(),
-        _receiptRow('Subtotal', subtotalPaise),
+        _receiptRow('Discount', discountPaise),
         if (cgstPaise + sgstPaise > 0) ...[
           _receiptRow('Taxable value', taxablePaise),
           _receiptRow('CGST', cgstPaise),
@@ -483,11 +499,15 @@ class _ReceiptLine {
   const _ReceiptLine({
     required this.name,
     required this.quantityLabel,
+    required this.mrpPaise,
     required this.unitPricePaise,
     required this.totalPaise,
+    required this.discountPaise,
   });
   final String name;
   final String quantityLabel;
+  final int mrpPaise;
   final int unitPricePaise;
   final int totalPaise;
+  final int discountPaise;
 }

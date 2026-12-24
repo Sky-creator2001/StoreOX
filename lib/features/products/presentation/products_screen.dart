@@ -180,6 +180,7 @@ class _ProductTable extends StatelessWidget {
             DataColumn(label: Text('PACK SIZE')),
             DataColumn(label: Text('IN STOCK'), numeric: true),
             DataColumn(label: Text('SELLING PRICE'), numeric: true),
+            DataColumn(label: Text('MRP'), numeric: true),
             DataColumn(label: Text('GST'), numeric: true),
             DataColumn(label: Text('')),
           ],
@@ -222,6 +223,7 @@ class _ProductTable extends StatelessWidget {
                   DataCell(
                     Text(money.format(item.product.sellingPricePaise / 100)),
                   ),
+                  DataCell(Text(money.format(item.mrpPaise / 100))),
                   DataCell(
                     Text(
                       item.product.gstRateBps == null
@@ -387,6 +389,7 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
   late final TextEditingController _sku;
   late final TextEditingController _barcode;
   late final TextEditingController _price;
+  late final TextEditingController _mrp;
   late final TextEditingController _cost;
   late final TextEditingController _gst;
   late final TextEditingController _stock;
@@ -411,6 +414,15 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     _barcode = TextEditingController(text: widget.item?.barcode ?? '');
     _price = TextEditingController(
       text: product == null ? '' : _formatPaise(product.sellingPricePaise),
+    );
+    _mrp = TextEditingController(
+      text: product == null
+          ? ''
+          : _formatPaise(
+              product.mrpPaise > 0
+                  ? product.mrpPaise
+                  : product.sellingPricePaise,
+            ),
     );
     _cost = TextEditingController(
       text: product?.costPricePaise == null
@@ -440,6 +452,7 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     _sku.dispose();
     _barcode.dispose();
     _price.dispose();
+    _mrp.dispose();
     _cost.dispose();
     _gst.dispose();
     _stock.dispose();
@@ -566,7 +579,7 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                       children: [
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            final vertical = constraints.maxWidth < 560;
+                            final vertical = constraints.maxWidth < 700;
                             final unit = DropdownButtonFormField<String>(
                               initialValue: _units.containsKey(_unit)
                                   ? _unit
@@ -594,6 +607,16 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                                   ),
                               prefixText: '₹ ',
                             );
+                            final mrp = _field(
+                              _mrp,
+                              'MRP (₹)',
+                              required: true,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              prefixText: '₹ ',
+                            );
                             final packSize = _field(
                               _packQuantity,
                               'Pack quantity',
@@ -612,6 +635,8 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                                       packSize,
                                       const SizedBox(height: 12),
                                       price,
+                                      const SizedBox(height: 12),
+                                      mrp,
                                     ],
                                   )
                                 : Row(
@@ -621,6 +646,8 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                                       Expanded(child: packSize),
                                       const SizedBox(width: 12),
                                       Expanded(child: price),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: mrp),
                                     ],
                                   );
                           },
@@ -769,6 +796,12 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     if (!_formKey.currentState!.validate()) return;
     try {
       final price = _parsePaise(_price.text, required: true)!;
+      final mrp = _parsePaise(_mrp.text, required: true)!;
+      if (mrp < price) {
+        throw const FormatException(
+          'MRP must be equal to or higher than the selling price.',
+        );
+      }
       final cost = _parsePaise(_cost.text);
       final gst = _parseBasisPoints(_gst.text);
       if (gst != null && (gst < 0 || gst > 10000)) {
@@ -793,6 +826,7 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
           quantityScale: scale,
           packQuantityBaseUnits: packQuantityBaseUnits,
           sellingPricePaise: price,
+          mrpPaise: mrp,
           costPricePaise: cost,
           gstRateBps: gst,
           initialStockBaseUnits: stock,

@@ -164,11 +164,14 @@ class ReceiptPrintService {
             mrpPaise: item.mrpPaiseSnapshot ?? item.unitPricePaise,
             unitPricePaise: item.unitPricePaise,
             totalPaise: item.lineTotalPaise,
-            discountPaise:
-                ((item.mrpPaiseSnapshot ?? item.unitPricePaise) -
-                        item.unitPricePaise)
-                    .clamp(0, 1 << 31) *
-                (item.quantityBaseUnits ~/ packSize),
+            // MRP − SP for the quantity bought, which can be a fraction of a
+            // pack for loose kg/litre items.
+            discountPaise: _lineDiscount(
+              mrpPaise: item.mrpPaiseSnapshot ?? item.unitPricePaise,
+              sellingPaise: item.unitPricePaise,
+              quantityBaseUnits: item.quantityBaseUnits,
+              packSize: packSize,
+            ),
           );
         })
         .toList(growable: false);
@@ -210,6 +213,7 @@ class ReceiptPrintService {
           showPayment: readBool('receipt.show_payment', true),
           showPoweredBy: readBool('receipt.show_powered_by', true),
           headerAlignment: readText('receipt.header_alignment', 'center'),
+          compact: paperWidthMm == 58,
         ),
       );
     }
@@ -245,6 +249,7 @@ class ReceiptPrintService {
     required bool showPayment,
     required bool showPoweredBy,
     required String headerAlignment,
+    required bool compact,
   }) => pw.Page(
     pageFormat: pageFormat,
     build: (_) => pw.Column(
@@ -308,15 +313,25 @@ class ReceiptPrintService {
           ),
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 1),
-            child: pw.Text(
-              'MRP ${_money(line.mrpPaise)}   SP ${_money(line.unitPricePaise)}',
-              style: const pw.TextStyle(fontSize: 8),
-            ),
+            child: line.discountPaise > 0 && !compact
+                ? pw.Row(
+                    children: [
+                      pw.Expanded(child: _mrpSpText(line)),
+                      _itemDiscountText(line),
+                    ],
+                  )
+                : _mrpSpText(line),
           ),
+          // 58 mm paper is too narrow for MRP, SP and the discount on one line.
+          if (line.discountPaise > 0 && compact)
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: _itemDiscountText(line),
+            ),
           pw.SizedBox(height: 4),
         ],
         _dottedLine(),
-        _receiptRow('Discount', discountPaise),
+        _discountRow(discountPaise),
         if (cgstPaise + sgstPaise > 0) ...[
           _receiptRow('Taxable value', taxablePaise),
           _receiptRow('CGST', cgstPaise),
@@ -383,6 +398,40 @@ class ReceiptPrintService {
       ],
     ),
   );
+
+  pw.Widget _mrpSpText(_ReceiptLine line) => pw.Text(
+    'MRP ${_money(line.mrpPaise)}   SP ${_money(line.unitPricePaise)}',
+    style: const pw.TextStyle(fontSize: 8),
+  );
+
+  pw.Widget _itemDiscountText(_ReceiptLine line) => pw.Text(
+    'Discount ${_money(line.discountPaise)}',
+    style: const pw.TextStyle(fontSize: 8),
+  );
+
+  /// The bill discount, with its label on the right next to the amount.
+  pw.Widget _discountRow(int amountPaise) => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(vertical: 2),
+    child: pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.end,
+      children: [
+        pw.Text('Discount', style: const pw.TextStyle(fontSize: 9)),
+        pw.SizedBox(width: 8),
+        pw.Text(_money(amountPaise), style: const pw.TextStyle(fontSize: 9)),
+      ],
+    ),
+  );
+
+  static int _lineDiscount({
+    required int mrpPaise,
+    required int sellingPaise,
+    required int quantityBaseUnits,
+    required int packSize,
+  }) {
+    if (mrpPaise <= sellingPaise) return 0;
+    return ((mrpPaise - sellingPaise) * quantityBaseUnits + packSize ~/ 2) ~/
+        packSize;
+  }
 
   pw.Widget _dottedLine() => pw.Container(
     height: 2,

@@ -26,6 +26,8 @@ class LabelPrintService {
     required List<BarcodeLabel> labels,
     required int widthMm,
     required int heightMm,
+    int offsetXmm = 0,
+    int offsetYmm = 0,
   }) async {
     if (labels.isEmpty) throw ArgumentError('Select at least one product.');
     if (widthMm < 25 || widthMm > 108 || heightMm < 10 || heightMm > 150) {
@@ -41,8 +43,13 @@ class LabelPrintService {
       dynamicLayout: false,
       usePrinterSettings: false,
       forceCustomPrintPaper: true,
-      onLayout: (_) =>
-          buildPdf(labels: labels, widthMm: widthMm, heightMm: heightMm),
+      onLayout: (_) => buildPdf(
+        labels: labels,
+        widthMm: widthMm,
+        heightMm: heightMm,
+        offsetXmm: offsetXmm,
+        offsetYmm: offsetYmm,
+      ),
     );
   }
 
@@ -50,6 +57,8 @@ class LabelPrintService {
     required List<BarcodeLabel> labels,
     required int widthMm,
     required int heightMm,
+    int offsetXmm = 0,
+    int offsetYmm = 0,
   }) async {
     if (labels.isEmpty) throw ArgumentError('Select at least one product.');
     if (widthMm < 25 || widthMm > 108 || heightMm < 10 || heightMm > 150) {
@@ -64,8 +73,14 @@ class LabelPrintService {
         document.addPage(
           pw.Page(
             pageFormat: format,
-            margin: pw.EdgeInsets.all(2 * PdfPageFormat.mm),
-            build: (context) => _label(label, format),
+            margin: pw.EdgeInsets.all(1 * PdfPageFormat.mm),
+            build: (context) => pw.Transform.translate(
+              offset: PdfPoint(
+                offsetXmm * PdfPageFormat.mm,
+                -offsetYmm * PdfPageFormat.mm,
+              ),
+              child: _label(label, format),
+            ),
           ),
         );
       }
@@ -76,11 +91,11 @@ class LabelPrintService {
   PdfPageFormat _format(int widthMm, int heightMm) => PdfPageFormat(
     widthMm * PdfPageFormat.mm,
     heightMm * PdfPageFormat.mm,
-    marginAll: 2 * PdfPageFormat.mm,
+    marginAll: 0,
   );
 
   pw.Widget _label(BarcodeLabel label, PdfPageFormat format) {
-    final availableHeight = format.height - 4 * PdfPageFormat.mm;
+    final availableHeight = format.height - 2 * PdfPageFormat.mm;
     return pw.Column(
       mainAxisAlignment: pw.MainAxisAlignment.center,
       crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -107,19 +122,19 @@ class LabelPrintService {
               style: pw.TextStyle(fontSize: availableHeight < 22 ? 6 : 7),
             ),
           ),
-        pw.SizedBox(height: 1.5 * PdfPageFormat.mm),
+        pw.SizedBox(height: 1 * PdfPageFormat.mm),
         pw.BarcodeWidget(
           barcode: pw.Barcode.code128(),
           data: label.barcode,
-          width: format.width - 8 * PdfPageFormat.mm,
-          height: (availableHeight * .54).clamp(
-            7 * PdfPageFormat.mm,
-            20 * PdfPageFormat.mm,
+          width: format.width - 4 * PdfPageFormat.mm,
+          height: (availableHeight * .60).clamp(
+            5 * PdfPageFormat.mm,
+            24 * PdfPageFormat.mm,
           ),
           drawText: false,
           padding: pw.EdgeInsets.zero,
         ),
-        pw.SizedBox(height: 1 * PdfPageFormat.mm),
+        pw.SizedBox(height: .5 * PdfPageFormat.mm),
         pw.Text(
           label.barcode,
           maxLines: 1,

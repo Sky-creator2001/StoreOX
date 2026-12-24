@@ -57,6 +57,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   String _selectedLabelPrinterUrl = '';
   int _labelWidthMm = 50;
   int _labelHeightMm = 30;
+  int _labelOffsetXmm = 0;
+  int _labelOffsetYmm = 0;
   List<Printer> _printers = const [];
   bool _loadingPrinters = true;
   String? _printerError;
@@ -86,6 +88,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _selectedLabelPrinterUrl = widget.profile.labelPrinterUrl;
     _labelWidthMm = widget.profile.labelWidthMm;
     _labelHeightMm = widget.profile.labelHeightMm;
+    _labelOffsetXmm = widget.profile.labelOffsetXmm;
+    _labelOffsetYmm = widget.profile.labelOffsetYmm;
     _loadPrinters();
     _gstMode = widget.profile.gstMode;
     _taxPriceMode = widget.profile.taxPriceMode;
@@ -514,6 +518,63 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _labelOffsetXmm,
+                          decoration: const InputDecoration(
+                            labelText: 'Horizontal print offset',
+                            suffixText: 'mm',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: [
+                            for (var offset = -5; offset <= 5; offset++)
+                              DropdownMenuItem(
+                                value: offset,
+                                child: Text(
+                                  offset == 0
+                                      ? '0 mm'
+                                      : '${offset > 0 ? '+' : ''}$offset mm',
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _labelOffsetXmm = value ?? 0),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _labelOffsetYmm,
+                          decoration: const InputDecoration(
+                            labelText: 'Vertical print offset',
+                            suffixText: 'mm',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: [
+                            for (var offset = -5; offset <= 5; offset++)
+                              DropdownMenuItem(
+                                value: offset,
+                                child: Text(
+                                  offset == 0
+                                      ? '0 mm'
+                                      : '${offset > 0 ? '+' : ''}$offset mm',
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _labelOffsetYmm = value ?? 0),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Positive offsets move the print right and down. Use the test label to adjust feed alignment.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: _selectedLabelPrinter == null || _saving
                         ? null
@@ -682,11 +743,15 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             printer: printer,
             widthMm: _labelWidthMm,
             heightMm: _labelHeightMm,
+            offsetXmm: _labelOffsetXmm,
+            offsetYmm: _labelOffsetYmm,
             labels: const [
               BarcodeLabel(
                 name: 'StoreOX test label',
                 barcode: 'SOX-TEST-0001',
                 quantity: 1,
+                packSize: '1 kg',
+                price: '₹999.00',
               ),
             ],
           );
@@ -778,6 +843,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               labelPrinterUrl: _selectedLabelPrinterUrl,
               labelWidthMm: _labelWidthMm,
               labelHeightMm: _labelHeightMm,
+              labelOffsetXmm: _labelOffsetXmm,
+              labelOffsetYmm: _labelOffsetYmm,
             ),
           );
       ref.invalidate(storeProfileProvider(storeId));

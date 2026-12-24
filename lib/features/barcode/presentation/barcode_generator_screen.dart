@@ -74,7 +74,7 @@ class _BarcodeGeneratorScreenState
                 );
               }
               return _info(
-                'Label size: ${value.labelWidthMm} × ${value.labelHeightMm} mm · Set the same dimensions in the TVS Windows driver.',
+                'Label size: ${value.labelWidthMm} × ${value.labelHeightMm} mm · Offset ${value.labelOffsetXmm} mm horizontally, ${value.labelOffsetYmm} mm vertically.',
               );
             },
           ),
@@ -240,6 +240,8 @@ class _BarcodeGeneratorScreenState
         selected,
         profile.labelWidthMm,
         profile.labelHeightMm,
+        profile.labelOffsetXmm,
+        profile.labelOffsetYmm,
       );
     } catch (error) {
       if (mounted) _message('Could not prepare labels: $error');
@@ -253,6 +255,8 @@ class _BarcodeGeneratorScreenState
     List<BarcodeLabel> labels,
     int widthMm,
     int heightMm,
+    int offsetXmm,
+    int offsetYmm,
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -264,7 +268,13 @@ class _BarcodeGeneratorScreenState
           child: PdfPreview(
             build: (_) => ref
                 .read(labelPrintServiceProvider)
-                .buildPdf(labels: labels, widthMm: widthMm, heightMm: heightMm),
+                .buildPdf(
+                  labels: labels,
+                  widthMm: widthMm,
+                  heightMm: heightMm,
+                  offsetXmm: offsetXmm,
+                  offsetYmm: offsetYmm,
+                ),
             allowPrinting: false,
             allowSharing: false,
             canChangePageFormat: false,
@@ -294,6 +304,8 @@ class _BarcodeGeneratorScreenState
             labels: labels,
             widthMm: widthMm,
             heightMm: heightMm,
+            offsetXmm: offsetXmm,
+            offsetYmm: offsetYmm,
           );
       if (mounted) {
         _message(

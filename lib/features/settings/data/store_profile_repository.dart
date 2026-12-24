@@ -29,6 +29,8 @@ class StoreProfile {
     required this.labelPrinterUrl,
     required this.labelWidthMm,
     required this.labelHeightMm,
+    required this.labelOffsetXmm,
+    required this.labelOffsetYmm,
   });
 
   final String id;
@@ -53,6 +55,8 @@ class StoreProfile {
   final String labelPrinterUrl;
   final int labelWidthMm;
   final int labelHeightMm;
+  final int labelOffsetXmm;
+  final int labelOffsetYmm;
 }
 
 class StoreProfileDraft {
@@ -78,6 +82,8 @@ class StoreProfileDraft {
     required this.labelPrinterUrl,
     required this.labelWidthMm,
     required this.labelHeightMm,
+    required this.labelOffsetXmm,
+    required this.labelOffsetYmm,
   });
 
   final String name;
@@ -101,6 +107,8 @@ class StoreProfileDraft {
   final String labelPrinterUrl;
   final int labelWidthMm;
   final int labelHeightMm;
+  final int labelOffsetXmm;
+  final int labelOffsetYmm;
 }
 
 class StoreProfileRepository {
@@ -180,6 +188,8 @@ class StoreProfileRepository {
       labelPrinterUrl: readText('label.printer_url', ''),
       labelWidthMm: readInt('label.width_mm', 50),
       labelHeightMm: readInt('label.height_mm', 30),
+      labelOffsetXmm: readInt('label.offset_x_mm', 0).clamp(-5, 5),
+      labelOffsetYmm: readInt('label.offset_y_mm', 0).clamp(-5, 5),
     );
   }
 
@@ -219,6 +229,8 @@ class StoreProfileRepository {
         'label.printer_url': draft.labelPrinterUrl.trim(),
         'label.width_mm': draft.labelWidthMm,
         'label.height_mm': draft.labelHeightMm,
+        'label.offset_x_mm': draft.labelOffsetXmm,
+        'label.offset_y_mm': draft.labelOffsetYmm,
       };
       for (final entry in settings.entries) {
         await _database

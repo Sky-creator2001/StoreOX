@@ -27,6 +27,7 @@ class CheckoutRepository {
   final StoreOxDatabase _database;
   static const _uuid = Uuid();
   static const _taxCalculator = TaxCalculator();
+  static const _logoDataKey = 'receipt.icon_data';
 
   Future<ProductCatalogEntry?> findByBarcode(
     String storeId,
@@ -81,9 +82,15 @@ class CheckoutRepository {
       if (store == null || !store.isActive) {
         throw StateError('The active store was not found.');
       }
-      final settings = await (_database.select(
-        _database.storeSettings,
-      )..where((row) => row.storeId.equals(storeId))).get();
+      // Every setting except the shop logo, which is stored as a large base64
+      // value and is not needed to complete a sale.
+      final settings =
+          await (_database.select(_database.storeSettings)..where(
+                (row) =>
+                    row.storeId.equals(storeId) &
+                    row.key.equals(_logoDataKey).not(),
+              ))
+              .get();
       final settingValues = <String, String>{
         for (final row in settings) row.key: row.valueJson,
       };

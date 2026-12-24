@@ -107,9 +107,15 @@ class ReceiptPrintService {
       _database.salePayments,
     )..where((row) => row.saleId.equals(saleId))).get();
     final snapshot = _decodeMap(sale.shopSnapshotJson);
-    final settingRows = await (_database.select(
-      _database.storeSettings,
-    )..where((row) => row.storeId.equals(sale.storeId))).get();
+    // The shop logo's base64 copy is large, so it is read separately and only
+    // when the logo file itself cannot be used.
+    final settingRows =
+        await (_database.select(_database.storeSettings)..where(
+              (row) =>
+                  row.storeId.equals(sale.storeId) &
+                  row.key.equals(_logoDataKey).not(),
+            ))
+            .get();
     final settings = <String, String>{
       for (final setting in settingRows) setting.key: setting.valueJson,
     };
@@ -141,10 +147,9 @@ class ReceiptPrintService {
     );
     final showLogo = readBool('receipt.show_logo', true);
     final iconPath = readText('receipt.icon_path', '');
-    final iconData = readText('receipt.icon_data', '');
     var shopIcon = await _loadConfiguredShopIcon(
       iconPath: iconPath,
-      iconData: iconData,
+      loadIconData: () => _readLogoData(sale.storeId),
       showLogo: showLogo,
     );
     if (showLogo && shopIcon == null) {
@@ -546,9 +551,28 @@ class ReceiptPrintService {
   String _decodeString(Object? source, String fallback) =>
       source is String ? source : fallback;
 
+  static const _logoDataKey = 'receipt.icon_data';
+
+  /// The saved base64 copy of the shop logo, or '' when there is none.
+  Future<String> _readLogoData(String storeId) async {
+    final row =
+        await (_database.select(_database.storeSettings)..where(
+              (row) =>
+                  row.storeId.equals(storeId) & row.key.equals(_logoDataKey),
+            ))
+            .getSingleOrNull();
+    if (row == null) return '';
+    try {
+      final value = jsonDecode(row.valueJson);
+      return value is String ? value : '';
+    } on FormatException {
+      return '';
+    }
+  }
+
   Future<pw.MemoryImage?> _loadConfiguredShopIcon({
     required String iconPath,
-    required String iconData,
+    required Future<String> Function() loadIconData,
     required bool showLogo,
   }) async {
     if (!showLogo) return null;
@@ -562,6 +586,7 @@ class ReceiptPrintService {
         // The saved image data below can still recover a missing file.
       }
     }
+    final iconData = await loadIconData();
     if (iconData.isNotEmpty) {
       try {
         return pw.MemoryImage(base64Decode(iconData));

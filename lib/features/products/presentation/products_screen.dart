@@ -474,7 +474,6 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
   late final TextEditingController _barcode;
   late final TextEditingController _price;
   late final TextEditingController _mrp;
-  late final TextEditingController _cost;
   late final TextEditingController _gst;
   late final TextEditingController _stock;
   late final TextEditingController _packQuantity;
@@ -508,11 +507,6 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                   : product.sellingPricePaise,
             ),
     );
-    _cost = TextEditingController(
-      text: product?.costPricePaise == null
-          ? ''
-          : _formatPaise(product!.costPricePaise!),
-    );
     _gst = TextEditingController(
       text: product?.gstRateBps == null
           ? ''
@@ -537,7 +531,6 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     _barcode.dispose();
     _price.dispose();
     _mrp.dispose();
-    _cost.dispose();
     _gst.dispose();
     _stock.dispose();
     _packQuantity.dispose();
@@ -737,43 +730,13 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                           },
                         ),
                         const SizedBox(height: 14),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final vertical = constraints.maxWidth < 480;
-                            final cost = _field(
-                              _cost,
-                              'Cost price (₹, optional)',
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              prefixText: '₹ ',
-                            );
-                            final gst = _field(
-                              _gst,
-                              'GST rate % (optional)',
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              suffixText: '%',
-                            );
-                            return vertical
-                                ? Column(
-                                    children: [
-                                      cost,
-                                      const SizedBox(height: 12),
-                                      gst,
-                                    ],
-                                  )
-                                : Row(
-                                    children: [
-                                      Expanded(child: cost),
-                                      const SizedBox(width: 12),
-                                      Expanded(child: gst),
-                                    ],
-                                  );
-                          },
+                        _field(
+                          _gst,
+                          'GST rate % (optional)',
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          suffixText: '%',
                         ),
                       ],
                     ),
@@ -886,7 +849,6 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
           'MRP must be equal to or higher than the selling price.',
         );
       }
-      final cost = _parsePaise(_cost.text);
       final gst = _parseBasisPoints(_gst.text);
       if (gst != null && (gst < 0 || gst > 10000)) {
         throw const FormatException('GST rate must be between 0% and 100%.');
@@ -911,7 +873,8 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
           packQuantityBaseUnits: packQuantityBaseUnits,
           sellingPricePaise: price,
           mrpPaise: mrp,
-          costPricePaise: cost,
+          // Cost price is no longer entered; keep any value already saved.
+          costPricePaise: widget.item?.product.costPricePaise,
           gstRateBps: gst,
           initialStockBaseUnits: stock,
         ),

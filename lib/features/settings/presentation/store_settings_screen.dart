@@ -824,16 +824,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 name: 'StoreOX test left',
                 barcode: 'SOX-TEST-0001',
                 quantity: 1,
-                packSize: '1 kg',
-                price: '₹999.00',
               ),
               if (_labelColumns == 2)
                 const BarcodeLabel(
                   name: 'StoreOX test right',
                   barcode: 'SOX-TEST-0002',
                   quantity: 1,
-                  packSize: '1 kg',
-                  price: '₹999.00',
                 ),
             ],
           );

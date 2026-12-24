@@ -9,15 +9,11 @@ class BarcodeLabel {
     required this.name,
     required this.barcode,
     required this.quantity,
-    this.packSize = '',
-    this.price = '',
   });
 
   final String name;
   final String barcode;
   final int quantity;
-  final String packSize;
-  final String price;
 }
 
 class LabelPrintService {
@@ -177,21 +173,12 @@ class LabelPrintService {
                 maxLines: 1,
                 textAlign: pw.TextAlign.center,
                 overflow: pw.TextOverflow.clip,
-                style: pw.TextStyle(fontSize: availableHeight < 22 ? 7 : 9),
-              ),
-            ),
-            if (label.packSize.isNotEmpty || label.price.isNotEmpty)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(top: 1),
-                child: pw.Text(
-                  [
-                    if (label.packSize.isNotEmpty) label.packSize,
-                    if (label.price.isNotEmpty) label.price,
-                  ].join('  ·  '),
-                  maxLines: 1,
-                  style: pw.TextStyle(fontSize: availableHeight < 22 ? 6 : 7),
+                style: pw.TextStyle(
+                  fontSize: availableHeight < 22 ? 7 : 9,
+                  fontFallback: [pw.Font.times()],
                 ),
               ),
+            ),
             pw.SizedBox(height: 1 * PdfPageFormat.mm),
             pw.BarcodeWidget(
               barcode: pw.Barcode.code128(),
@@ -208,7 +195,10 @@ class LabelPrintService {
             pw.Text(
               label.barcode,
               maxLines: 1,
-              style: pw.TextStyle(fontSize: availableHeight < 22 ? 6 : 7),
+              style: pw.TextStyle(
+                fontSize: availableHeight < 22 ? 6 : 7,
+                fontFallback: [pw.Font.times()],
+              ),
             ),
           ],
         ),

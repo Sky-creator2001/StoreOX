@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 
@@ -24,7 +23,6 @@ class _BarcodeGeneratorScreenState
   final _counts = <String, int>{};
   String _term = '';
   bool _working = false;
-  static final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
 
   @override
   void dispose() {
@@ -231,8 +229,6 @@ class _BarcodeGeneratorScreenState
             name: item.product.name,
             barcode: barcode,
             quantity: _counts[item.product.id]!,
-            packSize: item.packSizeLabel,
-            price: _money.format(item.product.sellingPricePaise / 100),
           ),
         );
       }

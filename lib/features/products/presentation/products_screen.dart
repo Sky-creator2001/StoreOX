@@ -197,6 +197,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       final historyPreserved = await ref
           .read(productRepositoryProvider)
           .deleteProduct(storeId, item.product);
+      final request = (storeId: storeId, search: _search);
+      ref.invalidate(productCatalogProvider(request));
+      ref.invalidate(allProductCatalogProvider(request));
       if (mounted) {
         _showMessage(
           historyPreserved

@@ -297,7 +297,7 @@ class ReceiptPrintService {
             children: [
               pw.Expanded(
                 child: pw.Text(
-                  line.quantityLabel,
+                  'Qty ${line.quantityLabel}',
                   style: const pw.TextStyle(fontSize: 9),
                 ),
               ),

@@ -19,16 +19,8 @@ class ReceiptPrintService {
     required Printer printer,
     required int paperWidthMm,
     required int copies,
-    String iconPath = '',
-    String iconData = '',
-    bool showLogo = true,
   }) async {
-    final shopIcon = await _loadConfiguredShopIcon(
-      iconPath: iconPath,
-      iconData: iconData,
-      showLogo: showLogo,
-    );
-    final logo = shopIcon ?? await _loadAventechLogo();
+    final logo = await _loadAventechLogo();
     final pageFormat = _pageFormat(paperWidthMm, 155);
     final paper = await _printerPaper(printer, paperWidthMm);
     final document = pw.Document();
@@ -39,13 +31,12 @@ class ReceiptPrintService {
           build: (_) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              if (showLogo)
-                pw.Image(
-                  logo,
-                  width: 42 * PdfPageFormat.mm,
-                  height: 42 * PdfPageFormat.mm,
-                  fit: pw.BoxFit.contain,
-                ),
+              pw.Image(
+                logo,
+                width: 42 * PdfPageFormat.mm,
+                height: 42 * PdfPageFormat.mm,
+                fit: pw.BoxFit.contain,
+              ),
               pw.SizedBox(height: 4),
               pw.Text(
                 'StoreOX',

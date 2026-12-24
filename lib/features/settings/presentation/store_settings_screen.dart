@@ -127,6 +127,20 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   }
 
   @override
+  void didUpdateWidget(covariant _SettingsForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.profile;
+    final updated = widget.profile;
+    if (previous.receiptIconPath != updated.receiptIconPath ||
+        previous.receiptIconData != updated.receiptIconData ||
+        previous.showReceiptLogo != updated.showReceiptLogo) {
+      _iconPath.text = updated.receiptIconPath;
+      _iconData = updated.receiptIconData;
+      _showReceiptLogo = updated.showReceiptLogo;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(32),
     children: [
@@ -774,9 +788,6 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             printer: printer,
             paperWidthMm: _paperWidth,
             copies: _receiptCopies,
-            iconPath: _iconPath.text.trim(),
-            iconData: _iconData,
-            showLogo: _showReceiptLogo,
           );
       if (mounted) {
         _showMessage(

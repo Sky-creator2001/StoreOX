@@ -178,7 +178,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Delete product?'),
         content: Text(
-          '${item.product.name} will be permanently removed if it has no bill or inventory history. Products with history can be deactivated instead.',
+          '${item.product.name} will be removed from the active catalogue. Bill and inventory history will be preserved. Products without history will be permanently deleted.',
         ),
         actions: [
           TextButton(
@@ -194,10 +194,16 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await ref
+      final historyPreserved = await ref
           .read(productRepositoryProvider)
           .deleteProduct(storeId, item.product);
-      if (mounted) _showMessage('Product deleted.');
+      if (mounted) {
+        _showMessage(
+          historyPreserved
+              ? 'Product removed from active catalogue. Bill and inventory history were preserved.'
+              : 'Product deleted.',
+        );
+      }
     } catch (error) {
       if (mounted) _showMessage('Could not delete product: $error');
     }

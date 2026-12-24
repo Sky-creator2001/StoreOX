@@ -381,9 +381,12 @@ class ProductRepository {
     });
   }
 
-  Future<void> deleteProduct(String storeId, Product product) async {
+  /// Returns true when history requires the product row to be retained.
+  /// Retained products are removed from the active catalogue and their bill
+  /// and inventory records remain available for reports and archived bills.
+  Future<bool> deleteProduct(String storeId, Product product) async {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await _database.transaction(() async {
+    return _database.transaction(() async {
       final saleReferences =
           await (_database.select(_database.saleItems)..where(
                 (row) =>
@@ -391,11 +394,6 @@ class ProductRepository {
                     row.productId.equals(product.id),
               ))
               .get();
-      if (saleReferences.isNotEmpty) {
-        throw StateError(
-          'This product has bill history and cannot be deleted. Deactivate it instead.',
-        );
-      }
       final movements =
           await (_database.select(_database.stockMovements)..where(
                 (row) =>
@@ -403,10 +401,43 @@ class ProductRepository {
                     row.productId.equals(product.id),
               ))
               .get();
-      if (movements.isNotEmpty) {
-        throw StateError(
-          'This product has inventory history and cannot be deleted. Deactivate it instead.',
-        );
+      final hasHistory = saleReferences.isNotEmpty || movements.isNotEmpty;
+      if (hasHistory) {
+        await (_database.update(_database.products)..where(
+              (row) => row.id.equals(product.id) & row.storeId.equals(storeId),
+            ))
+            .write(
+              ProductsCompanion(
+                isActive: const Value(false),
+                updatedAt: Value(now),
+              ),
+            );
+        await _database
+            .into(_database.auditLog)
+            .insert(
+              AuditLogCompanion.insert(
+                id: _uuid.v4(),
+                storeId: storeId,
+                actionCode: 'product.removed_with_history',
+                entityType: 'product',
+                entityId: product.id,
+                beforeJson: Value(
+                  jsonEncode({
+                    'name': product.name,
+                    'sku': product.sku,
+                    'is_active': product.isActive,
+                  }),
+                ),
+                afterJson: const Value(
+                  '{"is_active":false,"history_preserved":true}',
+                ),
+                reason: const Value(
+                  'Product removed from active catalogue; history preserved',
+                ),
+                createdAt: now,
+              ),
+            );
+        return true;
       }
       await (_database.delete(_database.productBarcodes)..where(
             (row) =>
@@ -442,6 +473,7 @@ class ProductRepository {
               createdAt: now,
             ),
           );
+      return false;
     });
   }
 

@@ -122,9 +122,17 @@ class ReceiptPrintService {
     final settings = <String, String>{
       for (final setting in settingRows) setting.key: setting.valueJson,
     };
-    String readText(String key, String fallback) => settings[key] == null
-        ? fallback
-        : _decodeString(settings[key]!, fallback);
+    String readText(String key, String fallback) {
+      final raw = settings[key];
+      if (raw == null) return fallback;
+      try {
+        final value = jsonDecode(raw);
+        return value is String ? value : fallback;
+      } on FormatException {
+        return fallback;
+      }
+    }
+
     bool readBool(String key, bool fallback) {
       final raw = settings[key];
       if (raw == null) return fallback;

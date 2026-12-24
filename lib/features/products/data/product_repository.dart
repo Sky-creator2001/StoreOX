@@ -66,8 +66,9 @@ class ProductRepository {
 
   Stream<List<ProductCatalogEntry>> watchProducts(
     String storeId,
-    String search,
-  ) {
+    String search, {
+    bool includeInactive = false,
+  }) {
     final statement =
         _database.select(_database.products).join([
           leftOuterJoin(
@@ -84,7 +85,9 @@ class ProductRepository {
           ),
         ])..where(
           _database.products.storeId.equals(storeId) &
-              _database.products.isActive.equals(true),
+              (includeInactive
+                  ? const Constant(true)
+                  : _database.products.isActive.equals(true)),
         );
 
     final term = search.trim();
@@ -342,6 +345,100 @@ class ProductRepository {
               beforeJson: Value(jsonEncode({'is_active': true})),
               afterJson: Value(jsonEncode({'is_active': false})),
               reason: const Value('Product deactivated in catalogue'),
+              createdAt: now,
+            ),
+          );
+    });
+  }
+
+  Future<void> reactivate(String storeId, Product product) async {
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await _database.transaction(() async {
+      await (_database.update(_database.products)..where(
+            (row) => row.id.equals(product.id) & row.storeId.equals(storeId),
+          ))
+          .write(
+            ProductsCompanion(
+              isActive: const Value(true),
+              updatedAt: Value(now),
+            ),
+          );
+      await _database
+          .into(_database.auditLog)
+          .insert(
+            AuditLogCompanion.insert(
+              id: _uuid.v4(),
+              storeId: storeId,
+              actionCode: 'product.reactivated',
+              entityType: 'product',
+              entityId: product.id,
+              beforeJson: Value(jsonEncode({'is_active': false})),
+              afterJson: Value(jsonEncode({'is_active': true})),
+              reason: const Value('Product reactivated in catalogue'),
+              createdAt: now,
+            ),
+          );
+    });
+  }
+
+  Future<void> deleteProduct(String storeId, Product product) async {
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await _database.transaction(() async {
+      final saleReferences =
+          await (_database.select(_database.saleItems)..where(
+                (row) =>
+                    row.storeId.equals(storeId) &
+                    row.productId.equals(product.id),
+              ))
+              .get();
+      if (saleReferences.isNotEmpty) {
+        throw StateError(
+          'This product has bill history and cannot be deleted. Deactivate it instead.',
+        );
+      }
+      final movements =
+          await (_database.select(_database.stockMovements)..where(
+                (row) =>
+                    row.storeId.equals(storeId) &
+                    row.productId.equals(product.id),
+              ))
+              .get();
+      if (movements.isNotEmpty) {
+        throw StateError(
+          'This product has inventory history and cannot be deleted. Deactivate it instead.',
+        );
+      }
+      await (_database.delete(_database.productBarcodes)..where(
+            (row) =>
+                row.storeId.equals(storeId) & row.productId.equals(product.id),
+          ))
+          .go();
+      await (_database.delete(_database.stockBalances)..where(
+            (row) =>
+                row.storeId.equals(storeId) & row.productId.equals(product.id),
+          ))
+          .go();
+      await (_database.delete(_database.products)..where(
+            (row) => row.id.equals(product.id) & row.storeId.equals(storeId),
+          ))
+          .go();
+      await _database
+          .into(_database.auditLog)
+          .insert(
+            AuditLogCompanion.insert(
+              id: _uuid.v4(),
+              storeId: storeId,
+              actionCode: 'product.deleted',
+              entityType: 'product',
+              entityId: product.id,
+              beforeJson: Value(
+                jsonEncode({
+                  'name': product.name,
+                  'sku': product.sku,
+                  'is_active': product.isActive,
+                }),
+              ),
+              reason: const Value('Product deleted from catalogue'),
               createdAt: now,
             ),
           );

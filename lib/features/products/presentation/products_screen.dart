@@ -17,6 +17,7 @@ class ProductsScreen extends ConsumerStatefulWidget {
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final _searchController = TextEditingController();
   String _search = '';
+  bool _showInactive = false;
   static final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
 
   @override
@@ -31,9 +32,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     if (storeId == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    final products = ref.watch(
-      productCatalogProvider((storeId: storeId, search: _search)),
-    );
+    final request = (storeId: storeId, search: _search);
+    final products = _showInactive
+        ? ref.watch(allProductCatalogProvider(request))
+        : ref.watch(productCatalogProvider(request));
 
     return Padding(
       padding: const EdgeInsets.all(32),
@@ -51,28 +53,39 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          SizedBox(
-            width: 440,
-            child: TextField(
-              controller: _searchController,
-              onChanged: (value) => setState(() => _search = value),
-              decoration: InputDecoration(
-                hintText: 'Search name, SKU, or barcode',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _search.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _search = '');
-                        },
-                        icon: const Icon(Icons.close),
-                      ),
-                border: const OutlineInputBorder(),
-                isDense: true,
+          Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 440,
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _search = value),
+                  decoration: InputDecoration(
+                    hintText: 'Search name, SKU, or barcode',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _search.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _search = '');
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
               ),
-            ),
+              FilterChip(
+                label: const Text('Show inactive products'),
+                selected: _showInactive,
+                onSelected: (value) => setState(() => _showInactive = value),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           Expanded(
@@ -90,6 +103,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       money: _money,
                       onEdit: (item) => _editProduct(storeId, item),
                       onDeactivate: (item) => _deactivate(storeId, item),
+                      onReactivate: (item) => _reactivate(storeId, item),
+                      onDelete: (item) => _deleteProduct(storeId, item),
                     ),
             ),
           ),
@@ -146,6 +161,48 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     }
   }
 
+  Future<void> _reactivate(String storeId, ProductCatalogEntry item) async {
+    try {
+      await ref
+          .read(productRepositoryProvider)
+          .reactivate(storeId, item.product);
+      if (mounted) _showMessage('Product reactivated.');
+    } catch (error) {
+      if (mounted) _showMessage('Could not reactivate product: $error');
+    }
+  }
+
+  Future<void> _deleteProduct(String storeId, ProductCatalogEntry item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete product?'),
+        content: Text(
+          '${item.product.name} will be permanently removed if it has no bill or inventory history. Products with history can be deactivated instead.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete product'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref
+          .read(productRepositoryProvider)
+          .deleteProduct(storeId, item.product);
+      if (mounted) _showMessage('Product deleted.');
+    } catch (error) {
+      if (mounted) _showMessage('Could not delete product: $error');
+    }
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -159,12 +216,16 @@ class _ProductTable extends StatelessWidget {
     required this.money,
     required this.onEdit,
     required this.onDeactivate,
+    required this.onReactivate,
+    required this.onDelete,
   });
 
   final List<ProductCatalogEntry> items;
   final NumberFormat money;
   final ValueChanged<ProductCatalogEntry> onEdit;
   final ValueChanged<ProductCatalogEntry> onDeactivate;
+  final ValueChanged<ProductCatalogEntry> onReactivate;
+  final ValueChanged<ProductCatalogEntry> onDelete;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -181,6 +242,7 @@ class _ProductTable extends StatelessWidget {
             DataColumn(label: Text('IN STOCK'), numeric: true),
             DataColumn(label: Text('SELLING PRICE'), numeric: true),
             DataColumn(label: Text('MRP'), numeric: true),
+            DataColumn(label: Text('STATUS')),
             DataColumn(label: Text('GST'), numeric: true),
             DataColumn(label: Text('')),
           ],
@@ -224,6 +286,7 @@ class _ProductTable extends StatelessWidget {
                     Text(money.format(item.product.sellingPricePaise / 100)),
                   ),
                   DataCell(Text(money.format(item.mrpPaise / 100))),
+                  DataCell(Text(item.product.isActive ? 'Active' : 'Inactive')),
                   DataCell(
                     Text(
                       item.product.gstRateBps == null
@@ -240,10 +303,22 @@ class _ProductTable extends StatelessWidget {
                           onPressed: () => onEdit(item),
                           icon: const Icon(Icons.edit_outlined),
                         ),
+                        if (item.product.isActive)
+                          IconButton(
+                            tooltip: 'Deactivate product',
+                            onPressed: () => onDeactivate(item),
+                            icon: const Icon(Icons.archive_outlined),
+                          )
+                        else
+                          IconButton(
+                            tooltip: 'Activate product',
+                            onPressed: () => onReactivate(item),
+                            icon: const Icon(Icons.unarchive_outlined),
+                          ),
                         IconButton(
-                          tooltip: 'Deactivate product',
-                          onPressed: () => onDeactivate(item),
-                          icon: const Icon(Icons.archive_outlined),
+                          tooltip: 'Delete product',
+                          onPressed: () => onDelete(item),
+                          icon: const Icon(Icons.delete_outline),
                         ),
                       ],
                     ),

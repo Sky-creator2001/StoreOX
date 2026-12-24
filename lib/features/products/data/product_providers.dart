@@ -16,3 +16,17 @@ final productCatalogProvider =
           .watch(productRepositoryProvider)
           .watchProducts(request.storeId, request.search);
     });
+
+final allProductCatalogProvider =
+    StreamProvider.family<
+      List<ProductCatalogEntry>,
+      ({String storeId, String search})
+    >((ref, request) {
+      return ref
+          .watch(productRepositoryProvider)
+          .watchProducts(
+            request.storeId,
+            request.search,
+            includeInactive: true,
+          );
+    });

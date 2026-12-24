@@ -97,11 +97,13 @@ class LabelPrintService {
     final unicodeFallback = pw.Font.ttf(
       await rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
     );
+    final barcodeWidth = widthMm * PdfPageFormat.mm - 4 * PdfPageFormat.mm;
+    final barcodeHeight = _barcodeBoxHeight(heightMm);
     final barcodeImages = <String, Uint8List>{};
     for (final label in labelsToPrint) {
       barcodeImages.putIfAbsent(
         label.barcode,
-        () => _barcodePng(label.barcode, widthMm, heightMm),
+        () => _barcodePng(label.barcode, barcodeWidth, barcodeHeight),
       );
     }
     final document = pw.Document();
@@ -208,10 +210,7 @@ class LabelPrintService {
             pw.Image(
               pw.MemoryImage(barcodePng),
               width: width - 4 * PdfPageFormat.mm,
-              height: (availableHeight * .60).clamp(
-                5 * PdfPageFormat.mm,
-                24 * PdfPageFormat.mm,
-              ),
+              height: _barcodeBoxHeight(heightMm),
               fit: pw.BoxFit.fill,
             ),
             pw.SizedBox(height: .5 * PdfPageFormat.mm),
@@ -229,28 +228,42 @@ class LabelPrintService {
     );
   }
 
-  Uint8List _barcodePng(String value, int widthMm, int heightMm) {
-    const pixelsPerInch = 600;
-    final width = (widthMm * pixelsPerInch / 25.4).round().clamp(256, 4096);
-    final height = (heightMm * pixelsPerInch / 25.4 * .60).round().clamp(
-      128,
-      2048,
+  double _barcodeBoxHeight(int heightMm) {
+    final availableHeight = heightMm * PdfPageFormat.mm - 2 * PdfPageFormat.mm;
+    return (availableHeight * .60).clamp(
+      5 * PdfPageFormat.mm,
+      24 * PdfPageFormat.mm,
     );
+  }
+
+  Uint8List _barcodePng(String value, double widthPoints, double heightPoints) {
+    const pixelsPerInch = 600;
+    final width = (widthPoints / PdfPageFormat.inch * pixelsPerInch)
+        .round()
+        .clamp(256, 4096);
+    final height = (heightPoints / PdfPageFormat.inch * pixelsPerInch)
+        .round()
+        .clamp(128, 2048);
+    const verticalPaddingMm = 2.0;
+    final verticalPaddingPixels = (verticalPaddingMm * pixelsPerInch / 25.4)
+        .round()
+        .clamp(1, height ~/ 3);
     final raster = img.Image(width: width, height: height, numChannels: 3)
       ..clear(img.ColorRgb8(255, 255, 255));
+    final barsHeight = height - 2 * verticalPaddingPixels;
     final bars = barcode.Barcode.code128().make(
       value,
       width: width.toDouble(),
-      height: height.toDouble(),
+      height: barsHeight.toDouble(),
     );
     for (final bar in bars.whereType<barcode.BarcodeBar>()) {
       if (!bar.black) continue;
       img.fillRect(
         raster,
         x1: bar.left.floor(),
-        y1: bar.top.floor(),
+        y1: verticalPaddingPixels + bar.top.floor(),
         x2: (bar.left + bar.width).ceil() - 1,
-        y2: (bar.top + bar.height).ceil() - 1,
+        y2: verticalPaddingPixels + (bar.top + bar.height).ceil() - 1,
         color: img.ColorRgb8(0, 0, 0),
       );
     }

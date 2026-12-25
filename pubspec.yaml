@@ -1,5 +1,5 @@
 name: storeox
-description: "A new Flutter project."
+description: "StoreOX — offline-first point of sale for Indian retail. Powered by Aventech."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -47,6 +47,7 @@ dependencies:
   printing: ^6.0.0
   pdf: ^3.14.0
   barcode: ^2.2.9
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:

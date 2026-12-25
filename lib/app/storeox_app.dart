@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/database/database_provider.dart';
+import '../core/licensing/license_providers.dart';
+import '../features/activation/presentation/activation_screen.dart';
 import '../features/auth/data/auth_session_provider.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/products/presentation/products_screen.dart';
@@ -80,6 +82,40 @@ class _StoreOxAppState extends ConsumerState<StoreOxApp> {
 
   @override
   Widget build(BuildContext context) {
+    // Activation comes before everything else: an installation without a
+    // product key never reaches the till, the catalogue or the database UI.
+    final license = ref.watch(licenseStatusProvider);
+    return license.when(
+      data: (status) => status.isActivated
+          ? _buildSignedInOrLogin()
+          : _shell(ActivationScreen(
+              status: status,
+              onActivated: () => ref.invalidate(licenseStatusProvider),
+            )),
+      loading: () => _shell(
+        const Scaffold(body: Center(child: CircularProgressIndicator())),
+      ),
+      error: (error, stackTrace) => _shell(
+        Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text('StoreOX could not check its activation.\n$error'),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _shell(Widget home) => MaterialApp(
+    title: 'StoreOX',
+    debugShowCheckedModeBanner: false,
+    theme: StoreOxTheme.light,
+    home: home,
+  );
+
+  Widget _buildSignedInOrLogin() {
     if (!ref.watch(authSessionProvider)) {
       return MaterialApp(
         title: 'StoreOX',

@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -10,6 +12,8 @@ import 'package:printing/printing.dart';
 
 import '../../../core/database/database_provider.dart';
 import '../../../app/widgets/app_screen_header.dart';
+import '../../../app/widgets/aventech_contact_card.dart';
+import '../../../core/licensing/license_providers.dart';
 import '../../../core/printing/receipt_printer_provider.dart';
 import '../../../core/printing/label_print_service.dart';
 import '../../auth/data/auth_session_provider.dart';
@@ -678,6 +682,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ),
               ),
               const SizedBox(height: 20),
+              const _LicenseSection(),
+              const SizedBox(height: 20),
               _section(
                 'Account',
                 children: [
@@ -973,4 +979,130 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
+}
+
+/// What this installation is licensed with: the product key with all but its
+/// last group hidden, when it was activated, the code of this computer, and
+/// how to reach Aventech.
+class _LicenseSection extends ConsumerWidget {
+  const _LicenseSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(licenseStatusProvider);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Licence', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 16),
+            status.when(
+              data: (license) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _LicenseRow(
+                    icon: Icons.vpn_key_outlined,
+                    label: 'Product key',
+                    value: license.maskedKey ?? 'Not activated',
+                  ),
+                  const SizedBox(height: 10),
+                  _LicenseRow(
+                    icon: Icons.event_available_outlined,
+                    label: 'Activated on',
+                    value: license.activatedAt == null
+                        ? '\u2014'
+                        : DateFormat(
+                            'd MMM yyyy, h:mm a',
+                          ).format(license.activatedAt!.toLocal()),
+                  ),
+                  const SizedBox(height: 10),
+                  _LicenseRow(
+                    icon: Icons.desktop_windows_outlined,
+                    label: 'This computer',
+                    value: license.deviceCode,
+                    onCopy: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: license.deviceCode),
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Computer code copied.'),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Quote the computer code when you ask Aventech to move '
+                    'this licence to another computer.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ],
+              ),
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              error: (error, _) => Text('Licence details unavailable.\n$error'),
+            ),
+            const SizedBox(height: 18),
+            const Divider(height: 1),
+            const SizedBox(height: 18),
+            const AventechContactCard(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LicenseRow extends StatelessWidget {
+  const _LicenseRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onCopy,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Future<void> Function()? onCopy;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, size: 17, color: Colors.black45),
+      const SizedBox(width: 10),
+      SizedBox(
+        width: 130,
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: Colors.black54),
+        ),
+      ),
+      Expanded(
+        child: SelectableText(
+          value,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            letterSpacing: .8,
+          ),
+        ),
+      ),
+      if (onCopy != null)
+        IconButton(
+          tooltip: 'Copy',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.copy_all_outlined, size: 18),
+          onPressed: onCopy,
+        ),
+    ],
+  );
 }

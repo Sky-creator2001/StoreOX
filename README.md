@@ -39,6 +39,13 @@ Version 1 is built for one operator running one store. The data model already ca
 - Export and import a full backup of the database as a JSON file.
 - Archive bills for a date range to a file (and import them back), or export a single bill and delete it.
 
+### Activation
+- StoreOX is activated with a product key: `STOX-ABCDE-FGHJK-LMNPQ-RSTUV`. A new installation asks for it before the till, the catalogue or the reports can be opened.
+- The key is bound to the computer it is activated on, so copying the installed folder, the database or the activation record to another PC does not carry the licence with it.
+- A replaced disk or other single hardware change does not lock the shop out: StoreOX re-binds the licence as long as the machine is still recognisable.
+- The activation screen and **Settings → Licence** show a short code for the computer, to quote when asking Aventech for a key.
+- See [docs/ACTIVATION.md](docs/ACTIVATION.md) for how keys are issued, where the licence is kept, and the support steps.
+
 ## Supported hardware
 
 | Device | Notes |
@@ -68,11 +75,12 @@ flutter build macos      # output: build/macos/Build/Products/Release/
 ```
 
 ### First-time setup
-1. Sign in. On first launch StoreOX creates a local store automatically.
-2. Open **Settings** and set the shop name, GSTIN and GST mode, invoice prefix and receipt options.
-3. Choose the receipt printer and paper width (58 or 80 mm), then use **Test print**.
-4. Choose the label printer and set the sticker size, the number across and the gap. Use **Print test label**, and adjust the print offsets if the print is not centred on the sticker.
-5. Add products under **Products**, then start billing from **Point of sale**.
+1. Enter your product key on the activation screen. Call Aventech on 8360717294 if you do not have one.
+2. Sign in. On first launch StoreOX creates a local store automatically.
+3. Open **Settings** and set the shop name, GSTIN and GST mode, invoice prefix and receipt options.
+4. Choose the receipt printer and paper width (58 or 80 mm), then use **Test print**.
+5. Choose the label printer and set the sticker size, the number across and the gap. Use **Print test label**, and adjust the print offsets if the print is not centred on the sticker.
+6. Add products under **Products**, then start billing from **Point of sale**.
 
 ## Where data is stored
 
@@ -80,10 +88,12 @@ StoreOX is fully offline. The SQLite database is kept in the operating system's 
 
 | OS | Path |
 |---|---|
-| Windows | `%APPDATA%\com.example\storeox\StoreOX\storeox.sqlite` |
-| macOS | `~/Library/Containers/com.example.storeox/Data/Library/Application Support/com.example.storeox/StoreOX/storeox.sqlite` (sandboxed app) |
+| Windows | `%APPDATA%\Aventech\StoreOX\StoreOX\storeox.sqlite` |
+| macOS | `~/Library/Containers/in.aventech.storeox/Data/Library/Application Support/in.aventech.storeox/StoreOX/storeox.sqlite` (sandboxed app) |
 
 Use **Sales → Export backup** regularly, and keep the backup file somewhere other than the shop PC.
+
+The activation record is kept outside the database, in two places, so that a backup file never carries a licence to another computer. See [docs/ACTIVATION.md](docs/ACTIVATION.md).
 
 ## Project structure
 
@@ -93,8 +103,10 @@ lib/
   app/                          App shell, routing (go_router), theme, shared widgets
   core/
     database/                   Drift schema, migrations, store bootstrap, backup
+    licensing/                  Product keys, machine binding, activation record
     printing/                   Receipt (PDF), barcode labels (PDF / TSPL), Windows raw printing
   features/
+    activation/                 Product key screen
     analytics/                  Report and overview calculations
     auth/                       Sign-in
     barcode/                    Barcode Generator screen
@@ -105,15 +117,18 @@ lib/
     reports/                    Reports screen
     sales/                      Sales history, reprints, backups, bill archives
     settings/                   Shop profile, receipt and label settings
+tool/generate_license_keys.dart   Issues product keys (never shipped)
+docs/ACTIVATION.md                Activation, key issuing and support steps
 docs/implementation-blueprint.md  Implementation status and planned work
 ```
 
 ### Tech stack
 - **Flutter** for the desktop UI on Windows and macOS.
 - **Riverpod** for state management, and **go_router** for navigation.
-- **Drift + SQLite** for the local database (schema version 3, with migrations).
+- **Drift + SQLite** for the local database (schema version 4, with migrations).
 - **pdf / printing** for bills and the label preview, and **barcode** for Code 128 encoding.
-- **dart:ffi** with `winspool.drv` for sending raw TSPL to label printers on Windows.
+- **dart:ffi** with `winspool.drv` for raw TSPL to label printers, and with `advapi32`/`kernel32` for the machine identifiers and the activation record on Windows.
+- **crypto** for the HMAC-SHA256 digests that stand in for product keys and machine identifiers.
 
 ### Design notes
 - All money is stored as whole **paise** and GST rates as **basis points**, so amounts are never rounded through floating point.
@@ -135,6 +150,7 @@ flutter test
 - Automated tests are minimal. Tax, checkout, inventory and report calculations still need test coverage.
 - The label printer's built-in fonts only support English characters, so non-English product names are left off printed labels.
 - Inter-state GST (IGST) and rounding the bill total to the nearest rupee are not implemented.
+- Activation is checked entirely on the computer itself. That stops an installed copy being passed to another shop, but with no activation server StoreOX cannot tell that one key has been used on several computers, and it cannot stop someone who patches the compiled binary.
 - Cloud sync and multi-store operation are planned for a later version.
 
 ## Credits

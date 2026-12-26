@@ -8,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../database/storeox_database.dart';
+import '../format/quantity_format.dart';
 
 class ReceiptPrintService {
   ReceiptPrintService(this._database);
@@ -515,13 +516,8 @@ class ReceiptPrintService {
     }
   }
 
-  String _quantity(int baseUnits, String unit) {
-    final scale = _unitScale(unit);
-    final value = baseUnits / scale;
-    return value
-        .toStringAsFixed(scale == 1 ? 0 : 3)
-        .replaceFirst(RegExp(r'\.?0+$'), '');
-  }
+  String _quantity(int baseUnits, String unit) =>
+      formatQuantity(baseUnits, _unitScale(unit));
 
   int _unitScale(String unit) => unit == 'kg' || unit == 'litre' ? 1000 : 1;
 

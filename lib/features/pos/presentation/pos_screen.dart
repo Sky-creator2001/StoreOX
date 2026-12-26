@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 
 import '../../../core/database/database_provider.dart';
+import '../../../core/format/quantity_format.dart';
 import '../../../core/printing/receipt_printer_provider.dart';
 import '../../../app/widgets/app_screen_header.dart';
 import '../../analytics/data/store_analytics_providers.dart';
@@ -748,9 +749,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  static String _formatQuantity(double value) => value
-      .toStringAsFixed(value.truncateToDouble() == value ? 0 : 3)
-      .replaceFirst(RegExp(r'\.?0+$'), '');
+  static String _formatQuantity(double value) => formatQuantityAmount(value);
 }
 
 class _SummaryRow extends StatelessWidget {

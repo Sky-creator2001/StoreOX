@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets/app_screen_header.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/format/quantity_format.dart';
 import '../../analytics/data/store_analytics_providers.dart';
 import '../../analytics/data/store_analytics_repository.dart';
 
@@ -485,9 +486,8 @@ class _TopProductsCard extends StatelessWidget {
     ),
   );
 
-  static String _quantity(AnalyticsProduct item) => item.quantity
-      .toStringAsFixed(item.unitScale == 1 ? 0 : 3)
-      .replaceFirst(RegExp(r'\.?0+$'), '');
+  static String _quantity(AnalyticsProduct item) =>
+      formatQuantityAmount(item.quantity);
 }
 
 class _RecentSalesCard extends StatelessWidget {

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/database/storeox_database.dart';
+import '../../../core/format/quantity_format.dart';
 
 class ProductCatalogEntry {
   const ProductCatalogEntry(this.product, this.barcode, this.stockBaseUnits);
@@ -17,13 +18,11 @@ class ProductCatalogEntry {
   int get mrpPaise =>
       product.mrpPaise > 0 ? product.mrpPaise : product.sellingPricePaise;
 
-  String get packSizeLabel {
-    final amount = packQuantityBaseUnits / product.quantityScale;
-    final formatted = amount
-        .toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 3)
-        .replaceFirst(RegExp(r'\.?0+$'), '');
-    return '$formatted ${product.unitCode}';
-  }
+  String get packSizeLabel => formatQuantityWithUnit(
+    packQuantityBaseUnits,
+    product.quantityScale,
+    product.unitCode,
+  );
 
   String get displayName => '${product.name} — $packSizeLabel';
 }

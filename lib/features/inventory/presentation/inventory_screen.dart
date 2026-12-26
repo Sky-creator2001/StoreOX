@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/widgets/app_screen_header.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/format/quantity_format.dart';
 import '../../products/data/product_providers.dart';
 import '../../products/data/product_repository.dart';
 import '../data/inventory_repository.dart';
@@ -97,9 +98,7 @@ class InventoryScreen extends ConsumerWidget {
   }
 
   String _qty(ProductCatalogEntry entry) =>
-      (entry.stockBaseUnits / entry.product.quantityScale)
-          .toStringAsFixed(entry.product.quantityScale == 1 ? 0 : 3)
-          .replaceFirst(RegExp(r'\.?0+$'), '');
+      formatQuantity(entry.stockBaseUnits, entry.product.quantityScale);
 
   Future<void> _adjust(
     BuildContext context,

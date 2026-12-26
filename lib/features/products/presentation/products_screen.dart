@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/database_provider.dart';
+import '../../../core/format/quantity_format.dart';
 import '../../../app/widgets/app_screen_header.dart';
 import '../data/product_providers.dart';
 import '../data/product_repository.dart';
@@ -379,11 +380,8 @@ class _ProductTable extends StatelessWidget {
     ),
   );
 
-  static String _formatQuantity(int baseUnits, int scale) {
-    if (scale == 1) return '$baseUnits';
-    final value = baseUnits / scale;
-    return value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
-  }
+  static String _formatQuantity(int baseUnits, int scale) =>
+      formatQuantity(baseUnits, scale);
 
   static String _formatRate(int bps) =>
       (bps / 100).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
@@ -555,11 +553,8 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     _unit = product?.unitCode ?? 'piece';
     final quantityScale = product?.quantityScale ?? 1;
     final packQuantity = product?.packQuantityBaseUnits ?? quantityScale;
-    final packAmount = packQuantity / quantityScale;
     _packQuantity = TextEditingController(
-      text: packAmount
-          .toStringAsFixed(packAmount.truncateToDouble() == packAmount ? 0 : 3)
-          .replaceFirst(RegExp(r'\.?0+$'), ''),
+      text: formatQuantity(packQuantity, quantityScale),
     );
   }
 

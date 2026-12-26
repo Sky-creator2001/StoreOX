@@ -1,15 +1,19 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/database_provider.dart';
+import '../../../core/format/product_units.dart';
 import '../../../core/format/quantity_format.dart';
 import '../../../app/widgets/app_screen_header.dart';
 import '../data/product_providers.dart';
 import '../data/product_repository.dart';
+import '../data/product_transfer_service.dart';
+import 'product_import_dialog.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -52,10 +56,29 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             title: 'Products',
             subtitle: 'Manage items, barcodes, and selling prices.',
             icon: Icons.inventory_2_outlined,
-            trailing: FilledButton.icon(
-              onPressed: () => _editProduct(storeId),
-              icon: const Icon(Icons.add),
-              label: const Text('Add product'),
+            // Wrap, not Row: on a narrow window the buttons stack instead
+            // of overflowing.
+            trailing: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _importProducts(storeId),
+                  icon: const Icon(Icons.file_upload_outlined),
+                  label: const Text('Import'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _exportProducts(storeId),
+                  icon: const Icon(Icons.file_download_outlined),
+                  label: const Text('Export'),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _editProduct(storeId),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add product'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 24),
@@ -240,6 +263,84 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       }
     } catch (error) {
       if (mounted) _showMessage('Could not delete product: $error');
+    }
+  }
+
+  Future<void> _exportProducts(String storeId) async {
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final location = await getSaveLocation(
+      suggestedName: 'storeox-products-$today.json',
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'StoreOX product catalogue', extensions: ['json']),
+      ],
+    );
+    if (location == null || !mounted) return;
+    try {
+      final result = await ref
+          .read(productTransferServiceProvider)
+          .exportTo(storeId: storeId, path: location.path);
+      if (!mounted) return;
+      _showMessage(
+        result.productCount == 0
+            ? 'There are no products to export.'
+            : 'Exported ${result.productCount} '
+                  '${result.productCount == 1 ? 'product' : 'products'}.',
+      );
+    } catch (error) {
+      if (mounted) _showMessage('Could not export products: $error');
+    }
+  }
+
+  Future<void> _importProducts(String storeId) async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'StoreOX product catalogue', extensions: ['json']),
+      ],
+    );
+    if (file == null || !mounted) return;
+
+    final ProductImportPlan plan;
+    try {
+      plan = await ref
+          .read(productTransferServiceProvider)
+          .prepare(storeId: storeId, path: file.path);
+    } on FormatException catch (error) {
+      // Worded for the shopkeeper by the transfer service.
+      if (mounted) _showMessage(error.message);
+      return;
+    } catch (error) {
+      if (mounted) _showMessage('Could not read that file: $error');
+      return;
+    }
+    if (!mounted) return;
+
+    if (plan.rowCount == 0) {
+      _showMessage('That file holds no products.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (_) => ProductImportDialog(plan: plan),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final result = await ref
+          .read(productTransferServiceProvider)
+          .apply(storeId: storeId, plan: plan);
+      if (!mounted) return;
+      final added = result.importedCount == 1
+          ? 'Added 1 product'
+          : 'Added ${result.importedCount} products';
+      _showMessage(
+        result.skippedCount == 0
+            ? '$added.'
+            : '$added. ${result.skippedCount} already in the catalogue were '
+                  'left unchanged.',
+      );
+    } catch (error) {
+      if (mounted) _showMessage('Could not import products: $error');
     }
   }
 
@@ -517,14 +618,6 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
   String _unit = 'piece';
   String? _formError;
 
-  static const _units = <String, int>{
-    'piece': 1,
-    'kg': 1000,
-    'g': 1,
-    'litre': 1000,
-    'ml': 1,
-  };
-
   @override
   void initState() {
     super.initState();
@@ -692,14 +785,14 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                           builder: (context, constraints) {
                             final vertical = constraints.maxWidth < 700;
                             final unit = DropdownButtonFormField<String>(
-                              initialValue: _units.containsKey(_unit)
+                              initialValue: productUnitScales.containsKey(_unit)
                                   ? _unit
                                   : 'piece',
                               decoration: const InputDecoration(
                                 labelText: 'Selling unit',
                               ),
                               items: [
-                                for (final unit in _units.keys)
+                                for (final unit in productUnitScales.keys)
                                   DropdownMenuItem(
                                     value: unit,
                                     child: Text(unit),
@@ -878,41 +971,30 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
     try {
       final price = _parsePaise(_price.text, required: true)!;
       final mrp = _parsePaise(_mrp.text, required: true)!;
-      if (mrp < price) {
-        throw const FormatException(
-          'MRP must be equal to or higher than the selling price.',
-        );
-      }
       final gst = _parseBasisPoints(_gst.text);
-      if (gst != null && (gst < 0 || gst > 10000)) {
-        throw const FormatException('GST rate must be between 0% and 100%.');
-      }
-      final scale = _units[_unit]!;
+      final scale = productUnitScales[_unit]!;
       final packQuantityBaseUnits = _parseQuantity(_packQuantity.text, scale);
-      if (packQuantityBaseUnits <= 0) {
-        throw const FormatException('Pack quantity must be greater than zero.');
-      }
       final stock = widget.item == null
           ? _parseQuantity(_stock.text, scale)
           : 0;
-      Navigator.pop(
-        context,
-        ProductDraft(
-          id: widget.item?.product.id,
-          name: _name.text.trim(),
-          sku: _sku.text,
-          barcode: _barcode.text,
-          unitCode: _unit,
-          quantityScale: scale,
-          packQuantityBaseUnits: packQuantityBaseUnits,
-          sellingPricePaise: price,
-          mrpPaise: mrp,
-          // Cost price is no longer entered; keep any value already saved.
-          costPricePaise: widget.item?.product.costPricePaise,
-          gstRateBps: gst,
-          initialStockBaseUnits: stock,
-        ),
+      final draft = ProductDraft(
+        id: widget.item?.product.id,
+        name: _name.text.trim(),
+        sku: _sku.text,
+        barcode: _barcode.text,
+        unitCode: _unit,
+        quantityScale: scale,
+        packQuantityBaseUnits: packQuantityBaseUnits,
+        sellingPricePaise: price,
+        mrpPaise: mrp,
+        // Cost price is no longer entered; keep any value already saved.
+        costPricePaise: widget.item?.product.costPricePaise,
+        gstRateBps: gst,
+        initialStockBaseUnits: stock,
       );
+      // The same checks a catalogue file is held to.
+      draft.validate();
+      Navigator.pop(context, draft);
     } on FormatException catch (error) {
       setState(() => _formError = error.message);
     }

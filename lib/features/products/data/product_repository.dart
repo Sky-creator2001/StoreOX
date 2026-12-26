@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/database/storeox_database.dart';
+import '../../../core/format/product_units.dart';
 import '../../../core/format/quantity_format.dart';
 
 class ProductCatalogEntry {
@@ -55,6 +56,46 @@ class ProductDraft {
   final int? costPricePaise;
   final int? gstRateBps;
   final int initialStockBaseUnits;
+
+  /// Checks the values make a usable product, whether they were typed into
+  /// the editor or read out of a catalogue file.
+  ///
+  /// Throws a [FormatException] whose message is meant to be shown to the
+  /// shopkeeper as it is.
+  void validate() {
+    if (name.trim().isEmpty) {
+      throw const FormatException('Enter a product name.');
+    }
+    if (scaleForUnit(unitCode) == null) {
+      throw FormatException('"$unitCode" is not a unit StoreOX sells in.');
+    }
+    if (scaleForUnit(unitCode) != quantityScale) {
+      throw FormatException(
+        'A product sold in $unitCode must be counted in '
+        '${scaleForUnit(unitCode)} base units, not $quantityScale.',
+      );
+    }
+    if (packQuantityBaseUnits <= 0) {
+      throw const FormatException('Pack quantity must be greater than zero.');
+    }
+    if (sellingPricePaise < 0 || mrpPaise < 0) {
+      throw const FormatException('Prices cannot be negative.');
+    }
+    if (mrpPaise < sellingPricePaise) {
+      throw const FormatException(
+        'MRP must be equal to or higher than the selling price.',
+      );
+    }
+    if (costPricePaise case final cost? when cost < 0) {
+      throw const FormatException('Cost price cannot be negative.');
+    }
+    if (gstRateBps case final gst? when gst < 0 || gst > 10000) {
+      throw const FormatException('GST rate must be between 0% and 100%.');
+    }
+    if (initialStockBaseUnits < 0) {
+      throw const FormatException('Stock quantity cannot be negative.');
+    }
+  }
 }
 
 class ProductRepository {
@@ -67,6 +108,29 @@ class ProductRepository {
     String storeId,
     String search, {
     bool includeInactive = false,
+  }) => _catalogueQuery(
+    storeId,
+    search,
+    includeInactive: includeInactive,
+  ).watch().map(_entriesFromRows);
+
+  /// The catalogue as it stands right now, for jobs that run once rather
+  /// than watching, such as writing an export file.
+  Future<List<ProductCatalogEntry>> listProducts(
+    String storeId, {
+    bool includeInactive = false,
+  }) async => _entriesFromRows(
+    await _catalogueQuery(
+      storeId,
+      '',
+      includeInactive: includeInactive,
+    ).get(),
+  );
+
+  JoinedSelectStatement<HasResultSet, dynamic> _catalogueQuery(
+    String storeId,
+    String search, {
+    required bool includeInactive,
   }) {
     final statement =
         _database.select(_database.products).join([
@@ -100,22 +164,30 @@ class ProductRepository {
       );
     }
     statement.orderBy([OrderingTerm.asc(_database.products.name)]);
-
-    return statement.watch().map((rows) {
-      final byId = <String, ProductCatalogEntry>{};
-      for (final row in rows) {
-        final product = row.readTable(_database.products);
-        byId[product.id] = ProductCatalogEntry(
-          product,
-          row.readTableOrNull(_database.productBarcodes)?.barcode,
-          row.readTableOrNull(_database.stockBalances)?.quantityBaseUnits ?? 0,
-        );
-      }
-      return byId.values.toList(growable: false);
-    });
+    return statement;
   }
 
-  Future<void> save(String storeId, ProductDraft draft) async {
+  /// One entry per product: the left joins repeat a product once per barcode.
+  List<ProductCatalogEntry> _entriesFromRows(List<TypedResult> rows) {
+    final byId = <String, ProductCatalogEntry>{};
+    for (final row in rows) {
+      final product = row.readTable(_database.products);
+      byId[product.id] = ProductCatalogEntry(
+        product,
+        row.readTableOrNull(_database.productBarcodes)?.barcode,
+        row.readTableOrNull(_database.stockBalances)?.quantityBaseUnits ?? 0,
+      );
+    }
+    return byId.values.toList(growable: false);
+  }
+
+  /// Adds or updates a product. [reason] is recorded in the audit log, so an
+  /// import can be told apart from an edit made by hand.
+  Future<void> save(
+    String storeId,
+    ProductDraft draft, {
+    String reason = 'Product catalogue edit',
+  }) async {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await _database.transaction(() async {
       Product? previous;
@@ -245,7 +317,7 @@ class ProductRepository {
                       }),
               ),
               afterJson: Value(jsonEncode(newSnapshot)),
-              reason: const Value('Product catalogue edit'),
+              reason: Value(reason),
               createdAt: now,
             ),
           );

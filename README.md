@@ -25,6 +25,7 @@ Version 1 is built for one operator running one store. The data model already ca
 - Opening stock when a product is created, then audited stock-in and stock-out adjustments from Inventory.
 - Price changes and product edits are recorded in an audit log.
 - Products can be deactivated, reactivated or deleted. A product that already has sales or stock history is removed from the active catalogue instead of being deleted, so old bills and reports stay intact.
+- **Export** the catalogue to a JSON file and **Import** it into another StoreOX, so a second till does not have to be set up by hand. Import adds only the products the shop does not have yet: a row whose SKU, barcode, or name and pack size already match is listed and left alone, so importing the same file twice changes nothing. Stock in the file becomes the opening balance of the products being added, and never overwrites a quantity already counted. This is not a backup — it carries products only, and adds to the catalogue instead of replacing it.
 
 ### Barcode labels
 - Barcode Generator screen: pick products and label counts, preview, and print.
@@ -113,7 +114,7 @@ lib/
     dashboard/                  Overview screen
     inventory/                  Stock balances and adjustments
     pos/                        Cart, checkout and GST calculation
-    products/                   Product catalogue and editor
+    products/                   Product catalogue, editor, import and export
     reports/                    Reports screen
     sales/                      Sales history, reprints, backups, bill archives
     settings/                   Shop profile, receipt and label settings

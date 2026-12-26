@@ -8,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../database/storeox_database.dart';
+import '../format/product_units.dart';
 import '../format/quantity_format.dart';
 
 class ReceiptPrintService {
@@ -519,7 +520,9 @@ class ReceiptPrintService {
   String _quantity(int baseUnits, String unit) =>
       formatQuantity(baseUnits, _unitScale(unit));
 
-  int _unitScale(String unit) => unit == 'kg' || unit == 'litre' ? 1000 : 1;
+  // A bill must print whatever was saved, so an unknown unit falls back to
+  // whole units instead of failing.
+  int _unitScale(String unit) => scaleForUnitOrDefault(unit);
 
   String _formatDate(DateTime date) {
     final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
